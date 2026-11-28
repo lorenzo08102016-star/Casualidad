@@ -118,6 +118,21 @@ public static class WindowScanner
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
+    private static extern bool BringWindowToTop(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, IntPtr processId);
+
+    [DllImport("kernel32.dll")]
+    private static extern uint GetCurrentThreadId();
+
+    [DllImport("user32.dll")]
+    private static extern bool AttachThreadInput(uint idAttach, uint idAttachTo, bool fAttach);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr SetFocus(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
     private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
@@ -255,12 +270,32 @@ public static class WindowScanner
         try
         {
             ShowWindow(hWnd, SW_RESTORE);
-            SetForegroundWindow(hWnd);
-            await Task.Delay(500);
 
-            if (GetForegroundWindow() != hWnd ||
-                !IsExpectedSeafightWindow(hWnd, expectedProcessId, expectedProcessStartTimeUtcTicks))
-                return false;
+            // Windows peut refuser SetForegroundWindow depuis un autre processus.
+            // On attache temporairement le thread UI de Casualidad au thread Seafight
+            // pour obtenir le droit d'activer la page protégée.
+            uint currentThreadId = GetCurrentThreadId();
+            uint targetThreadId = GetWindowThreadProcessId(hWnd, IntPtr.Zero);
+            bool attached = targetThreadId != 0 &&
+                            targetThreadId != currentThreadId &&
+                            AttachThreadInput(currentThreadId, targetThreadId, true);
+
+            try
+            {
+                BringWindowToTop(hWnd);
+                SetForegroundWindow(hWnd);
+                SetFocus(hWnd);
+                await Task.Delay(500);
+
+                if (GetForegroundWindow() != hWnd ||
+                    !IsExpectedSeafightWindow(hWnd, expectedProcessId, expectedProcessStartTimeUtcTicks))
+                    return false;
+            }
+            finally
+            {
+                if (attached)
+                    AttachThreadInput(currentThreadId, targetThreadId, false);
+            }
 
             if (!GetWindowRect(hWnd, out RECT rect))
                 return false;
