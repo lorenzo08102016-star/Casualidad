@@ -19,7 +19,7 @@ async function loadLatestRelease() {
 
     const release = await response.json();
     const asset = (release.assets || []).find(item =>
-      item.name === "Casualidad-win-x64.zip"
+      item.name === "Casualidad-Installer-win-x64.zip"
     );
 
     if (!asset) throw new Error("Archive non trouvée");
@@ -33,8 +33,8 @@ async function loadLatestRelease() {
       (asset.size / (1024 * 1024)).toFixed(1).replace(".", ",") + " Mo";
 
     downloadButton.href = asset.browser_download_url;
-    downloadButton.textContent = "Télécharger pour Windows ↓";
-    downloadButton.setAttribute("aria-label", "Télécharger " + (release.tag_name || "Casualidad") + " pour Windows");
+    downloadButton.textContent = "Télécharger l’installateur Windows ↓";
+    downloadButton.setAttribute("aria-label", "Télécharger l’installateur " + (release.tag_name || "Casualidad") + " pour Windows");
   } catch (error) {
     versionElement.textContent = "Téléchargement temporairement indisponible";
     detailsElement.textContent = "Consulte les releases GitHub pour télécharger la dernière version.";
