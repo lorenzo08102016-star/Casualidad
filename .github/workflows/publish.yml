@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version à publier, par exemple 0.6.1 (sans le v)"
+        description: "Version à publier, par exemple 0.6.2 (sans le v)"
         required: true
-        default: "0.6.1"
+        default: "0.6.2"
 
 permissions:
   contents: write
@@ -32,24 +32,28 @@ jobs:
       - name: Compiler Casualidad
         shell: pwsh
         run: |
-          dotnet publish Casualidad.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ inputs.version }} -o artifacts/publish
+          dotnet publish Casualidad.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ inputs.version }} -o artifacts/app
 
-      - name: Compiler l'Updater
+      - name: Compiler l'Updater pour les nouvelles installations
         shell: pwsh
         run: |
-          dotnet publish Updater/Casualidad.Updater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=${{ inputs.version }} -o artifacts/publish
+          dotnet publish Updater/Casualidad.Updater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=${{ inputs.version }} -o artifacts/updater
 
-      - name: Ajouter l'installeur initial
+      - name: Créer l'archive de mise à jour (sans updater)
         shell: pwsh
         run: |
-          Copy-Item "scripts/INSTALLER_CASUALIDAD.bat" "artifacts/publish/INSTALLER_CASUALIDAD.bat"
-
-      - name: Créer l'archive et son SHA-256
-        shell: pwsh
-        run: |
-          Compress-Archive -Path "artifacts/publish/*" -DestinationPath "Casualidad-win-x64.zip" -Force
+          Compress-Archive -Path "artifacts/app/*" -DestinationPath "Casualidad-win-x64.zip" -Force
           $hash = (Get-FileHash "Casualidad-win-x64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -Path "Casualidad-win-x64.zip.sha256" -Value "$hash  Casualidad-win-x64.zip" -NoNewline
+
+      - name: Créer le package d'installation complète
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "artifacts/installer" | Out-Null
+          Copy-Item "artifacts/app/*" "artifacts/installer/" -Recurse -Force
+          Copy-Item "artifacts/updater/Casualidad.Updater.exe" "artifacts/installer/Casualidad.Updater.exe" -Force
+          Copy-Item "scripts/INSTALLER_CASUALIDAD.bat" "artifacts/installer/INSTALLER_CASUALIDAD.bat" -Force
+          Compress-Archive -Path "artifacts/installer/*" -DestinationPath "Casualidad-Installer-win-x64.zip" -Force
 
       - name: Publier la release GitHub
         uses: softprops/action-gh-release@v3
@@ -60,8 +64,11 @@ jobs:
           body: |
             Version officielle de Casualidad.
 
-            Archive Windows x64 autonome. Le fichier SHA-256 permet à l'application de vérifier l'intégrité du téléchargement avant installation.
+            Casualidad-win-x64.zip est le package de mise à jour : il ne remplace pas l'updater déjà installé.
+            Casualidad-Installer-win-x64.zip est le package complet pour une nouvelle installation.
+            Le fichier SHA-256 permet de vérifier l'intégrité du package de mise à jour.
           files: |
             Casualidad-win-x64.zip
             Casualidad-win-x64.zip.sha256
+            Casualidad-Installer-win-x64.zip
           make_latest: true
