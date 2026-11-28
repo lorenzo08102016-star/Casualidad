@@ -279,7 +279,7 @@ public partial class MainWindow : Window
             WatchdogStatusText.Text = "Fermeture du processus de la carte bloquée…";
             AddLog($"Fermeture ciblée de la carte PID {oldMap.ProcessId}. La page PID {protectedPage.ProcessId} est protégée.");
 
-            bool mapStopped = await StopOnlyMapProcessAsync(oldMap.ProcessId, oldMap.Handle, protectedPage);
+            bool mapStopped = await StopOnlyMapProcessAsync(oldMap, protectedPage);
             if (!mapStopped)
                 throw new InvalidOperationException("La fenêtre carte n'a pas pu être fermée proprement. La reconnexion n'a pas été lancée.");
 
@@ -310,7 +310,7 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("La page Jouer protégée a disparu pendant la reconnexion.");
 
                 replacement = WindowScanner.FindReplacementMapWindow(
-                    protectedPage.ProcessId, oldMap.ProcessId, minimumWidth);
+                    protectedPage.ProcessId, oldMap.Handle, minimumWidth);
 
                 if (replacement is not null)
                     break;
@@ -367,8 +367,12 @@ public partial class MainWindow : Window
         try
         {
             using Process process = Process.GetProcessById(window.ProcessId);
-            return !process.HasExited &&
-                   process.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase);
+            if (process.HasExited ||
+                !process.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            return window.ProcessStartTimeUtcTicks == 0 ||
+                   process.StartTime.ToUniversalTime().Ticks == window.ProcessStartTimeUtcTicks;
         }
         catch
         {
@@ -377,9 +381,9 @@ public partial class MainWindow : Window
     }
 
     private static async Task<bool> StopOnlyMapProcessAsync(
-        int mapPid, IntPtr mapHandle, WindowCandidate protectedPage)
+        WindowCandidate map, WindowCandidate protectedPage)
     {
-        if (mapPid == protectedPage.ProcessId)
+        if (map.ProcessId == protectedPage.ProcessId)
             return false;
 
         if (!IsSeafightWindowIdentityValid(protectedPage))
@@ -387,19 +391,25 @@ public partial class MainWindow : Window
 
         try
         {
-            using Process mapProcess = Process.GetProcessById(mapPid);
-            if (mapProcess.HasExited ||
-                !mapProcess.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase))
-                return mapProcess.HasExited;
+            using Process mapProcess = Process.GetProcessById(map.ProcessId);
+            if (mapProcess.HasExited)
+                return true;
 
-            if (WindowScanner.IsWindow(mapHandle) &&
-                WindowScanner.TryGetWindowProcessId(mapHandle, out int windowPid) &&
-                windowPid == mapPid)
+            if (!mapProcess.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (map.ProcessStartTimeUtcTicks > 0 &&
+                mapProcess.StartTime.ToUniversalTime().Ticks != map.ProcessStartTimeUtcTicks)
+                return false;
+
+            if (WindowScanner.IsWindow(map.Handle) &&
+                WindowScanner.TryGetWindowProcessId(map.Handle, out int windowPid) &&
+                windowPid == map.ProcessId)
             {
-                WindowScanner.TryPostClose(mapHandle);
+                WindowScanner.TryPostClose(map.Handle);
             }
 
-            if (await WaitForProcessExitAsync(mapPid, 2500))
+            if (await WaitForProcessExitAsync(map.ProcessId, 2500))
                 return true;
 
             // Last resort: terminate this exact Seafight PID only.
@@ -407,15 +417,22 @@ public partial class MainWindow : Window
             if (!IsSeafightWindowIdentityValid(protectedPage))
                 return false;
 
-            using Process stillSameMap = Process.GetProcessById(mapPid);
+            using Process stillSameMap = Process.GetProcessById(map.ProcessId);
             if (stillSameMap.HasExited)
                 return true;
 
             if (!stillSameMap.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase))
                 return false;
 
+            if (map.ProcessStartTimeUtcTicks > 0 &&
+                stillSameMap.StartTime.ToUniversalTime().Ticks != map.ProcessStartTimeUtcTicks)
+                return false;
+
+            if (map.ProcessId == protectedPage.ProcessId)
+                return false;
+
             stillSameMap.Kill();
-            return await WaitForProcessExitAsync(mapPid, 8000);
+            return await WaitForProcessExitAsync(map.ProcessId, 8000);
         }
         catch (ArgumentException)
         {
