@@ -1,4 +1,6 @@
 using System;
+using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
@@ -8,6 +10,9 @@ namespace Casualidad;
 
 public partial class MainWindow : Window
 {
+    private const double PlayButtonRelativeX = 0.64;
+    private const double PlayButtonRelativeY = 0.105;
+
     private readonly UpdateService _updates = new();
     private readonly DispatcherTimer _watchTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private WindowCandidate? _mapWindow;
@@ -15,6 +20,7 @@ public partial class MainWindow : Window
     private int _hungReadings;
     private bool _checkingForUpdates;
     private bool _loadingWindowChoices;
+    private bool _isRecovering;
 
     public MainWindow()
     {
@@ -110,7 +116,7 @@ public partial class MainWindow : Window
 
     private void WindowSelection_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (_loadingWindowChoices) return;
+        if (_loadingWindowChoices || _isRecovering) return;
         _mapWindow = MapWindowComboBox.SelectedItem as WindowCandidate;
         _playWindow = PlayWindowComboBox.SelectedItem as WindowCandidate;
         MapWindowDetails.Text = Describe(_mapWindow);
@@ -134,15 +140,17 @@ public partial class MainWindow : Window
                 "Casualidad", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        if (_mapWindow.Handle == _playWindow.Handle)
+
+        if (_mapWindow.Handle == _playWindow.Handle || _mapWindow.ProcessId == _playWindow.ProcessId)
         {
-            MessageBox.Show("La carte et la page Jouer doivent être deux fenêtres différentes.",
+            MessageBox.Show("La carte et la page Jouer doivent être deux fenêtres et deux processus différents.",
                 "Casualidad", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        if (!WindowScanner.IsWindow(_mapWindow.Handle) || !WindowScanner.IsWindow(_playWindow.Handle))
+
+        if (!IsSeafightWindowIdentityValid(_mapWindow) || !IsSeafightWindowIdentityValid(_playWindow))
         {
-            MessageBox.Show("Une fenêtre a disparu. Actualise la liste avant de démarrer.",
+            MessageBox.Show("Une fenêtre a changé ou ne correspond plus au processus Seafight attendu. Actualise la liste.",
                 "Casualidad", MessageBoxButton.OK, MessageBoxImage.Warning);
             RefreshWindows();
             return;
@@ -155,14 +163,29 @@ public partial class MainWindow : Window
         RefreshWindowsButton.IsEnabled = false;
         MapWindowComboBox.IsEnabled = false;
         PlayWindowComboBox.IsEnabled = false;
+
         WatchdogStatusText.Text = "Surveillance active : contrôle de la carte toutes les 2 secondes.";
-        WatchdogDetailText.Text = "La page Jouer est protégée. Cette version n'arrête et ne redémarre aucune fenêtre.";
+        WatchdogDetailText.Text = AutoRecoveryCheckBox.IsChecked == true
+            ? "Après trois contrôles bloqués, Casualidad fermera uniquement le processus de la carte, cliquera sur Jouer dans la page protégée et attendra le retour du jeu."
+            : "Détection uniquement. Aucune fenêtre ne sera fermée tant que la récupération automatique est désactivée.";
         AddLog($"Surveillance active. Carte : {_mapWindow.Title} (PID {_mapWindow.ProcessId}).");
         AddLog($"Page protégée : {_playWindow.Title} (PID {_playWindow.ProcessId}).");
+        AddLog(AutoRecoveryCheckBox.IsChecked == true
+            ? "Récupération automatique activée."
+            : "Récupération automatique désactivée.");
     }
 
-    private void StopWatchButton_Click(object sender, RoutedEventArgs e) =>
+    private void StopWatchButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isRecovering)
+        {
+            MessageBox.Show("Une récupération est en cours. Laisse-la terminer afin que la reconnexion ne reste pas à mi-chemin.",
+                "Casualidad", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
         StopMonitoring("Surveillance arrêtée manuellement.");
+    }
 
     private void StopMonitoring(string reason)
     {
@@ -176,16 +199,19 @@ public partial class MainWindow : Window
         AddLog(reason);
     }
 
-    private void WatchTimer_Tick(object? sender, EventArgs e)
+    private async void WatchTimer_Tick(object? sender, EventArgs e)
     {
+        if (_isRecovering) return;
+
         if (_mapWindow is null || !WindowScanner.IsWindow(_mapWindow.Handle))
         {
             StopMonitoring("La fenêtre de la carte a disparu. Actualise et sélectionne-la à nouveau.");
             return;
         }
-        if (_playWindow is null || !WindowScanner.IsWindow(_playWindow.Handle))
+
+        if (_playWindow is null || !IsSeafightWindowIdentityValid(_playWindow))
         {
-            StopMonitoring("La page Jouer a disparu. Elle doit rester ouverte pour la récupération.");
+            StopMonitoring("La page Jouer n'est plus disponible. Elle n'a pas été touchée.");
             return;
         }
 
@@ -204,13 +230,256 @@ public partial class MainWindow : Window
 
         if (_hungReadings >= 3)
         {
-            StopMonitoring("Blocage confirmé : la fenêtre de la carte ne répond plus.");
-            WatchdogDetailText.Text = "Aucune fenêtre n'a été fermée. La récupération automatique sera ajoutée après validation de cette détection.";
-            AddLog("Blocage confirmé après trois contrôles. Aucune action destructive exécutée.");
-            MessageBox.Show(
-                "Casualidad a détecté que la fenêtre de la carte ne répond plus.\n\nAucune fenêtre n'a été fermée dans cette version.",
-                "Casualidad - Blocage détecté", MessageBoxButton.OK, MessageBoxImage.Warning);
+            if (AutoRecoveryCheckBox.IsChecked == true)
+                await RecoverMapAsync();
+            else
+            {
+                StopMonitoring("Blocage confirmé : récupération automatique désactivée.");
+                WatchdogDetailText.Text = "La fenêtre de la carte n'a pas été fermée. Active la récupération automatique pour utiliser la reconnexion.";
+                AddLog("Blocage confirmé. Aucune action effectuée (récupération désactivée).");
+                MessageBox.Show(
+                    "Casualidad a détecté que la carte ne répond plus. La récupération automatique est désactivée.",
+                    "Casualidad - Blocage détecté", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
+    }
+
+    private async Task RecoverMapAsync()
+    {
+        if (_isRecovering || _mapWindow is null || _playWindow is null)
+            return;
+
+        _isRecovering = true;
+        _watchTimer.Stop();
+        StartWatchButton.IsEnabled = false;
+        StopWatchButton.IsEnabled = false;
+        RefreshWindowsButton.IsEnabled = false;
+        MapWindowComboBox.IsEnabled = false;
+        PlayWindowComboBox.IsEnabled = false;
+
+        WindowCandidate oldMap = _mapWindow;
+        WindowCandidate protectedPage = _playWindow;
+
+        try
+        {
+            WatchdogStatusText.Text = "Blocage confirmé. Vérification des deux processus…";
+            WatchdogDetailText.Text = "Casualidad vérifie une dernière fois les identifiants avant de fermer uniquement la carte.";
+            AddLog("Début de la récupération automatique.");
+
+            if (oldMap.ProcessId == protectedPage.ProcessId ||
+                oldMap.Handle == protectedPage.Handle)
+                throw new InvalidOperationException("La carte et la page Jouer ne sont pas deux processus distincts. Aucun processus n'a été fermé.");
+
+            if (!IsSeafightWindowIdentityValid(oldMap))
+                throw new InvalidOperationException("L'identité de la fenêtre carte a changé. Aucun processus n'a été fermé.");
+
+            if (!IsSeafightWindowIdentityValid(protectedPage))
+                throw new InvalidOperationException("La page Jouer n'est plus valide. Aucun processus n'a été fermé.");
+
+            WatchdogStatusText.Text = "Fermeture du processus de la carte bloquée…";
+            AddLog($"Fermeture ciblée de la carte PID {oldMap.ProcessId}. La page PID {protectedPage.ProcessId} est protégée.");
+
+            bool mapStopped = await StopOnlyMapProcessAsync(oldMap.ProcessId, oldMap.Handle, protectedPage);
+            if (!mapStopped)
+                throw new InvalidOperationException("La fenêtre carte n'a pas pu être fermée proprement. La reconnexion n'a pas été lancée.");
+
+            if (!IsSeafightWindowIdentityValid(protectedPage))
+                throw new InvalidOperationException("La page Jouer a disparu après la fermeture de la carte. Aucun clic n'a été envoyé.");
+
+            await Task.Delay(1200);
+
+            WatchdogStatusText.Text = "Carte fermée. Clic sur le bouton Jouer…";
+            WatchdogDetailText.Text = "Le pointeur sera remis à sa position précédente après le clic.";
+            AddLog($"Clic de reconnexion sur la page protégée PID {protectedPage.ProcessId}.");
+
+            bool clicked = await WindowScanner.ClickWindowRelativeAsync(
+                protectedPage.Handle, PlayButtonRelativeX, PlayButtonRelativeY);
+
+            if (!clicked)
+                throw new InvalidOperationException("Windows n'a pas laissé Casualidad activer la page Jouer, ou la position du bouton n'a pas pu être confirmée. Aucun autre clic n'a été tenté.");
+
+            WatchdogStatusText.Text = "Bouton Jouer cliqué. Attente du retour de la carte…";
+            AddLog("Bouton Jouer cliqué. Recherche de la nouvelle fenêtre carte.");
+
+            WindowCandidate? replacement = null;
+            int minimumWidth = Math.Max(700, protectedPage.Width + 100);
+
+            for (int second = 0; second < 60; second++)
+            {
+                if (!IsSeafightWindowIdentityValid(protectedPage))
+                    throw new InvalidOperationException("La page Jouer protégée a disparu pendant la reconnexion.");
+
+                replacement = WindowScanner.FindReplacementMapWindow(
+                    protectedPage.ProcessId, oldMap.ProcessId, minimumWidth);
+
+                if (replacement is not null)
+                    break;
+
+                if (second > 0 && second % 10 == 0)
+                {
+                    WatchdogStatusText.Text = $"Reconnexion en cours… {second}/60 secondes.";
+                    AddLog($"Toujours en attente de la nouvelle fenêtre carte ({second}s).");
+                }
+
+                await Task.Delay(1000);
+            }
+
+            if (replacement is null)
+                throw new TimeoutException("Le bouton Jouer a été cliqué, mais la nouvelle fenêtre carte n'a pas été détectée après 60 secondes. La page Jouer est restée protégée.");
+
+            RefreshWindowChoicesAndSelect(replacement, protectedPage);
+            _hungReadings = 0;
+            _watchTimer.Start();
+            StartWatchButton.IsEnabled = false;
+            StopWatchButton.IsEnabled = true;
+            RefreshWindowsButton.IsEnabled = false;
+            MapWindowComboBox.IsEnabled = false;
+            PlayWindowComboBox.IsEnabled = false;
+
+            WatchdogStatusText.Text = "Récupération réussie : nouvelle carte détectée et surveillance relancée.";
+            WatchdogDetailText.Text = $"Nouvelle carte : PID {replacement.ProcessId}. Page Jouer toujours protégée : PID {protectedPage.ProcessId}.";
+            AddLog($"Récupération réussie. Nouvelle carte PID {replacement.ProcessId}.");
+        }
+        catch (Exception ex)
+        {
+            StopMonitoring("Récupération automatique interrompue.");
+            WatchdogDetailText.Text = ex.Message;
+            AddLog("ERREUR de récupération : " + ex.Message);
+            MessageBox.Show(
+                ex.Message + "\n\nLa page Jouer n'a pas été volontairement terminée par Casualidad.",
+                "Casualidad - Récupération interrompue", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally
+        {
+            _isRecovering = false;
+        }
+    }
+
+    private static bool IsSeafightWindowIdentityValid(WindowCandidate window)
+    {
+        if (!WindowScanner.IsWindow(window.Handle))
+            return false;
+
+        if (!WindowScanner.TryGetWindowProcessId(window.Handle, out int currentPid) ||
+            currentPid != window.ProcessId)
+            return false;
+
+        try
+        {
+            using Process process = Process.GetProcessById(window.ProcessId);
+            return !process.HasExited &&
+                   process.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> StopOnlyMapProcessAsync(
+        int mapPid, IntPtr mapHandle, WindowCandidate protectedPage)
+    {
+        if (mapPid == protectedPage.ProcessId)
+            return false;
+
+        if (!IsSeafightWindowIdentityValid(protectedPage))
+            return false;
+
+        try
+        {
+            using Process mapProcess = Process.GetProcessById(mapPid);
+            if (mapProcess.HasExited ||
+                !mapProcess.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase))
+                return mapProcess.HasExited;
+
+            if (WindowScanner.IsWindow(mapHandle) &&
+                WindowScanner.TryGetWindowProcessId(mapHandle, out int windowPid) &&
+                windowPid == mapPid)
+            {
+                WindowScanner.TryPostClose(mapHandle);
+            }
+
+            if (await WaitForProcessExitAsync(mapPid, 2500))
+                return true;
+
+            // Last resort: terminate this exact Seafight PID only.
+            // The protected Play page has already been verified to use a different PID.
+            if (!IsSeafightWindowIdentityValid(protectedPage))
+                return false;
+
+            using Process stillSameMap = Process.GetProcessById(mapPid);
+            if (stillSameMap.HasExited)
+                return true;
+
+            if (!stillSameMap.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            stillSameMap.Kill();
+            return await WaitForProcessExitAsync(mapPid, 8000);
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> WaitForProcessExitAsync(int processId, int timeoutMilliseconds)
+    {
+        var timer = Stopwatch.StartNew();
+        while (timer.ElapsedMilliseconds < timeoutMilliseconds)
+        {
+            try
+            {
+                using Process process = Process.GetProcessById(processId);
+                if (process.HasExited)
+                    return true;
+            }
+            catch (ArgumentException)
+            {
+                return true;
+            }
+
+            await Task.Delay(200);
+        }
+
+        try
+        {
+            using Process process = Process.GetProcessById(processId);
+            return process.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+    }
+
+    private void RefreshWindowChoicesAndSelect(
+        WindowCandidate replacement, WindowCandidate protectedPage)
+    {
+        _loadingWindowChoices = true;
+        var windows = WindowScanner.FindSeafightWindows();
+
+        MapWindowComboBox.ItemsSource = null;
+        PlayWindowComboBox.ItemsSource = null;
+        MapWindowComboBox.ItemsSource = windows;
+        PlayWindowComboBox.ItemsSource = windows;
+
+        _mapWindow = windows.FirstOrDefault(w => w.Handle == replacement.Handle);
+        _playWindow = windows.FirstOrDefault(w => w.Handle == protectedPage.Handle);
+
+        MapWindowComboBox.SelectedItem = _mapWindow;
+        PlayWindowComboBox.SelectedItem = _playWindow;
+
+        MapWindowDetails.Text = Describe(_mapWindow);
+        PlayWindowDetails.Text = Describe(_playWindow);
+        _loadingWindowChoices = false;
+
+        if (_mapWindow is null || _playWindow is null)
+            throw new InvalidOperationException("La nouvelle fenêtre carte ou la page protégée n'a pas pu être actualisée dans la liste.");
     }
 
     private void AddLog(string message)
