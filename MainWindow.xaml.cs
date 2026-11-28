@@ -454,8 +454,21 @@ public partial class MainWindow : Window
     {
         if (_isRecovering) return;
 
-        if (_mapWindow is null || !IsSeafightWindowIdentityValid(_mapWindow))
+        if (_mapWindow is null)
         {
+            StopMonitoring("Aucune fenêtre de carte sélectionnée.");
+            return;
+        }
+
+        if (!IsSeafightWindowIdentityValid(_mapWindow))
+        {
+            if (AutoRecoveryCheckBox.IsChecked == true && IsOriginalMapGoneOrExited(_mapWindow))
+            {
+                AddLog("La carte a disparu/crashé. Récupération automatique déclenchée.");
+                await RecoverMapAsync();
+                return;
+            }
+
             StopMonitoring("La fenêtre de la carte a disparu ou son identité de processus a changé. Actualise et sélectionne-la à nouveau.");
             return;
         }
@@ -521,14 +534,19 @@ public partial class MainWindow : Window
                 oldMap.Handle == protectedPage.Handle)
                 throw new InvalidOperationException("La carte et la page Jouer ne sont pas deux processus distincts. Aucun processus n'a été fermé.");
 
-            if (!IsSeafightWindowIdentityValid(oldMap))
+            bool mapStillValid = IsSeafightWindowIdentityValid(oldMap);
+            if (!mapStillValid && !IsOriginalMapGoneOrExited(oldMap))
                 throw new InvalidOperationException("L'identité de la fenêtre carte a changé. Aucun processus n'a été fermé.");
 
             if (!IsSeafightWindowIdentityValid(protectedPage))
                 throw new InvalidOperationException("La page Jouer n'est plus valide. Aucun processus n'a été fermé.");
 
-            WatchdogStatusText.Text = "Fermeture du processus de la carte bloquée…";
-            AddLog($"Fermeture ciblée de la carte PID {oldMap.ProcessId}. La page PID {protectedPage.ProcessId} est protégée.");
+            WatchdogStatusText.Text = mapStillValid
+                ? "Fermeture du processus de la carte bloquée…"
+                : "La carte est déjà fermée/crashée. Reconnexion en cours…";
+            AddLog(mapStillValid
+                ? $"Fermeture ciblée de la carte PID {oldMap.ProcessId}. La page PID {protectedPage.ProcessId} est protégée."
+                : $"Carte PID {oldMap.ProcessId} déjà disparue. La page PID {protectedPage.ProcessId} reste protégée.");
 
             bool mapStopped = await StopOnlyMapProcessAsync(oldMap, protectedPage);
             if (!mapStopped)
@@ -641,6 +659,34 @@ public partial class MainWindow : Window
         finally
         {
             _isRecovering = false;
+        }
+    }
+
+    private static bool IsOriginalMapGoneOrExited(WindowCandidate window)
+    {
+        try
+        {
+            using Process process = Process.GetProcessById(window.ProcessId);
+
+            if (process.HasExited)
+                return true;
+
+            if (!process.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            if (window.ProcessStartTimeUtcTicks > 0 &&
+                process.StartTime.ToUniversalTime().Ticks != window.ProcessStartTimeUtcTicks)
+                return false;
+
+            return !WindowScanner.IsWindow(window.Handle);
+        }
+        catch (ArgumentException)
+        {
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
