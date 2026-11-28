@@ -141,6 +141,18 @@
        </StackPanel>
       </Border>
 
+      <Border Background="#172D2B" BorderBrush="#36C7B0" BorderThickness="1"
+              CornerRadius="8" Padding="13" Margin="16,0,16,14">
+       <StackPanel>
+        <CheckBox x:Name="AutoRecoveryCheckBox" IsChecked="True"
+                  Foreground="#FFFFFF" FontSize="14" FontWeight="SemiBold">
+         Récupérer automatiquement après un blocage confirmé
+        </CheckBox>
+        <TextBlock Text="Casualidad fermera uniquement le processus de la carte sélectionnée, gardera la page Jouer ouverte, cliquera sur Jouer et attendra le retour de la carte."
+                   Foreground="#D4E5E2" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0"/>
+       </StackPanel>
+      </Border>
+
       <StackPanel Orientation="Horizontal" Margin="16,0,16,18">
        <Button x:Name="RefreshWindowsButton" Content="Actualiser les fenêtres" Click="RefreshWindows_Click"/>
        <Button x:Name="StartWatchButton" Content="Démarrer la surveillance" Click="StartWatchButton_Click"
