@@ -2,34 +2,93 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="Casualidad" Icon="Assets/Casualidad.ico"
- Width="800" Height="500" MinWidth="680" MinHeight="420"
+ Width="980" Height="700" MinWidth="800" MinHeight="600"
  WindowStartupLocation="CenterScreen" Background="#0E1015" Loaded="Window_Loaded">
- <Grid Margin="30">
-  <Grid.RowDefinitions>
-   <RowDefinition Height="Auto"/>
-   <RowDefinition Height="*"/>
-   <RowDefinition Height="Auto"/>
-  </Grid.RowDefinitions>
-  <StackPanel>
-   <TextBlock Text="CASUALIDAD" FontSize="34" FontWeight="Bold" Foreground="White"/>
-   <TextBlock Text="Seafight Watchdog" FontSize="15" Foreground="#AEB4C0" Margin="0,3,0,0"/>
-  </StackPanel>
-  <Border Grid.Row="1" Margin="0,28,0,20" Padding="26" CornerRadius="16" Background="#191D25">
-   <Grid>
-    <Grid.ColumnDefinitions><ColumnDefinition Width="150"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-    <Border Width="120" Height="120" CornerRadius="14" Background="#111318" HorizontalAlignment="Left">
+ <Window.Resources>
+  <Style TargetType="Button">
+   <Setter Property="Background" Value="#303744"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="BorderBrush" Value="#4B5565"/>
+   <Setter Property="Padding" Value="14,8"/>
+   <Setter Property="Margin" Value="0,0,8,0"/>
+   <Setter Property="Cursor" Value="Hand"/>
+  </Style>
+  <Style TargetType="ComboBox">
+   <Setter Property="Background" Value="#242A34"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="Padding" Value="8"/>
+   <Setter Property="Margin" Value="0,6,0,12"/>
+  </Style>
+ </Window.Resources>
+ <Grid Margin="26">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel LastChildFill="True">
+   <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+    <TextBlock x:Name="VersionText" Foreground="#AEB4C0" VerticalAlignment="Center" Margin="0,8,0,0"/>
+    <Button x:Name="UpdateButton" Content="Rechercher une mise à jour" Margin="16,0,0,0" Click="UpdateButton_Click"/>
+   </StackPanel>
+   <StackPanel>
+    <TextBlock Text="CASUALIDAD" FontSize="32" FontWeight="Bold" Foreground="White"/>
+    <TextBlock Text="Seafight Watchdog" FontSize="15" Foreground="#AEB4C0" Margin="0,3,0,0"/>
+   </StackPanel>
+  </DockPanel>
+  <TabControl Grid.Row="1" Margin="0,22,0,18" Background="#11151C" Foreground="White" BorderBrush="#343C49">
+   <TabItem Header="Accueil">
+    <Grid Background="#191D25" Margin="8">
+     <Grid.ColumnDefinitions><ColumnDefinition Width="170"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+     <Border Width="140" Height="140" CornerRadius="14" Background="#111318" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="14,18,0,0">
       <Image Source="Assets/Casualidad.ico" Stretch="Uniform" Margin="8"/>
-    </Border>
-    <StackPanel Grid.Column="1" Margin="10,0,0,0">
-      <TextBlock Text="Casualidad" FontSize="26" FontWeight="SemiBold" Foreground="White"/>
-      <TextBlock x:Name="VersionText" FontSize="14" Foreground="#D9DEE8" Margin="0,7,0,0"/>
-      <TextBlock x:Name="StatusText" Text="Prêt." FontSize="14" Foreground="#D9DEE8" Margin="0,12,0,0"/>
-      <Button x:Name="UpdateButton" Content="Rechercher une mise à jour" Width="230" Height="40"
-              HorizontalAlignment="Left" Margin="0,22,0,0" Click="UpdateButton_Click"/>
-    </StackPanel>
-   </Grid>
-  </Border>
-  <TextBlock Grid.Row="2" Text="Casualidad • Mises à jour GitHub • Watchdog bientôt intégré"
-             Foreground="#737B89" FontSize="12"/>
+     </Border>
+     <StackPanel Grid.Column="1" Margin="12,22,20,20">
+      <TextBlock Text="Bienvenue dans Casualidad" FontSize="24" FontWeight="SemiBold" Foreground="White"/>
+      <TextBlock x:Name="UpdateStatusText" Text="Prêt." FontSize="14" Foreground="#D9DEE8" Margin="0,10,0,0"/>
+      <TextBlock Text="La vérification GitHub est effectuée au démarrage. Les nouvelles versions seront proposées ici."
+                 Foreground="#AEB4C0" TextWrapping="Wrap" Margin="0,18,0,0"/>
+      <TextBlock Text="Le Watchdog peut identifier les fenêtres Seafight et surveiller la réactivité de la carte."
+                 Foreground="#AEB4C0" TextWrapping="Wrap" Margin="0,8,0,0"/>
+     </StackPanel>
+    </Grid>
+   </TabItem>
+   <TabItem Header="Watchdog Seafight">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+     <StackPanel Background="#191D25" Margin="8">
+      <TextBlock Text="SURVEILLANCE SEAFIGHT" FontSize="22" FontWeight="Bold" Foreground="White" Margin="20,18,20,4"/>
+      <TextBlock Text="Sélectionne la carte à surveiller et la page Jouer à préserver."
+                 Foreground="#AEB4C0" Margin="20,0,20,18" TextWrapping="Wrap"/>
+      <Border Background="#222833" CornerRadius="10" Padding="16" Margin="16,0,16,14">
+       <StackPanel>
+        <TextBlock Text="1. Fenêtre de la carte (à surveiller)" Foreground="White" FontSize="15" FontWeight="SemiBold"/>
+        <ComboBox x:Name="MapWindowComboBox" DisplayMemberPath="DisplayLabel" SelectionChanged="WindowSelection_Changed"/>
+        <TextBlock x:Name="MapWindowDetails" Foreground="#AEB4C0" FontSize="12" Text="Aucune fenêtre sélectionnée." TextWrapping="Wrap"/>
+       </StackPanel>
+      </Border>
+      <Border Background="#222833" CornerRadius="10" Padding="16" Margin="16,0,16,14">
+       <StackPanel>
+        <TextBlock Text="2. Page avec le bouton Jouer (à protéger)" Foreground="White" FontSize="15" FontWeight="SemiBold"/>
+        <ComboBox x:Name="PlayWindowComboBox" DisplayMemberPath="DisplayLabel" SelectionChanged="WindowSelection_Changed"/>
+        <TextBlock x:Name="PlayWindowDetails" Foreground="#AEB4C0" FontSize="12" Text="Aucune fenêtre sélectionnée." TextWrapping="Wrap"/>
+       </StackPanel>
+      </Border>
+      <StackPanel Orientation="Horizontal" Margin="16,0,16,14">
+       <Button x:Name="RefreshWindowsButton" Content="Actualiser les fenêtres" Click="RefreshWindows_Click"/>
+       <Button x:Name="StartWatchButton" Content="Démarrer la surveillance" Click="StartWatchButton_Click"/>
+       <Button x:Name="StopWatchButton" Content="Arrêter" Click="StopWatchButton_Click" IsEnabled="False"/>
+      </StackPanel>
+      <Border Background="#111820" CornerRadius="10" Padding="16" Margin="16,0,16,14">
+       <StackPanel>
+        <TextBlock Text="ÉTAT DU WATCHDOG" Foreground="#AEB4C0" FontSize="12" FontWeight="Bold"/>
+        <TextBlock x:Name="WatchdogStatusText" Text="En attente de sélection des fenêtres." Foreground="White" FontSize="16" Margin="0,8,0,0" TextWrapping="Wrap"/>
+        <TextBlock x:Name="WatchdogDetailText" Text="Cette première version détecte les blocages, mais ne ferme et ne redémarre encore aucune fenêtre."
+                   Foreground="#AEB4C0" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"/>
+       </StackPanel>
+      </Border>
+      <TextBlock Text="JOURNAL" Foreground="#AEB4C0" FontSize="12" FontWeight="Bold" Margin="20,0,20,8"/>
+      <ListBox x:Name="WatchdogLogList" Height="120" Margin="16,0,16,20"
+               Background="#111820" Foreground="#D9DEE8" BorderBrush="#343C49"/>
+     </StackPanel>
+    </ScrollViewer>
+   </TabItem>
+  </TabControl>
+  <TextBlock Grid.Row="2" Text="Casualidad • Mises à jour GitHub • Surveillance Seafight" Foreground="#737B89" FontSize="12"/>
  </Grid>
 </Window>
