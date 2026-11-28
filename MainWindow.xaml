@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  Title="Casualidad" Icon="Assets/Casualidad.ico"
  Width="800" Height="500" MinWidth="680" MinHeight="420"
- WindowStartupLocation="CenterScreen" Background="#0E1015">
+ WindowStartupLocation="CenterScreen" Background="#0E1015" Loaded="Window_Loaded">
  <Grid Margin="30">
   <Grid.RowDefinitions>
    <RowDefinition Height="Auto"/>
