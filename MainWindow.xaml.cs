@@ -264,7 +264,7 @@ public partial class MainWindow : Window
 
             UnlockAnkerButton.IsEnabled = hasPassword;
             AnkerStatusText.Text = hasPassword
-                ? "Fenêtre Seafight détectée. Choisis ton compte dans « Mes identifiants ». Quand la fenêtre « Mot de passe principal » apparaît, clique sur DÉVERROUILLER ET CONNECTER."
+                ? "Fenêtre Seafight détectée. Clique sur OUVRIR LE COFFRE ET CONNECTER : Casualidad tentera d'accepter la bannière détectée, ouvrira Username et choisira le compte indiqué."
                 : "Fenêtre Seafight détectée. Enregistre d'abord ton mot de passe principal Anker dans la zone Sécurité Anker.";
             AddLog($"Fenêtre Seafight Anker détectée (PID {_ankerLoginWindow.ProcessId}).");
         }
@@ -305,11 +305,13 @@ public partial class MainWindow : Window
         UnlockAnkerButton.IsEnabled = false;
         try
         {
-            AnkerStatusText.Text = "Déverrouillage du coffre Anker…";
+            AnkerStatusText.Text = "Ouverture du coffre Anker et sélection du compte…";
             bool clickConnect = AutoConnectAfterUnlockCheckBox.IsChecked == true;
+            bool acceptCookies = AutoAcceptCookiesCheckBox.IsChecked == true;
+            string accountName = AnkerAccountNameTextBox.Text.Trim();
 
             await AnkerLoginAutomationService.UnlockAndConnectAsync(
-                _ankerLoginWindow, masterPassword, clickConnect);
+                _ankerLoginWindow, masterPassword, accountName, acceptCookies, clickConnect);
 
             AnkerStatusText.Text = clickConnect
                 ? "Mot de passe principal envoyé et clic sur CONNEXION effectué. Vérifie que Seafight ouvre bien ton compte."
@@ -320,7 +322,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            AnkerStatusText.Text = "Déverrouillage automatique interrompu. Vérifie que le dialogue « Mot de passe principal » est visible et réessaie.";
+            AnkerStatusText.Text = "Auto-connexion interrompue. Vérifie que la bannière de confidentialité et le compte « " + AnkerAccountNameTextBox.Text.Trim() + " » sont dans l'état attendu, puis réessaie.";
             MessageBox.Show(ex.Message, "Casualidad - Anker",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
             AddLog("Déverrouillage Anker interrompu : " + ex.Message);
