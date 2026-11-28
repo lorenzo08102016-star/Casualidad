@@ -18,6 +18,7 @@ public sealed class WindowCandidate
     public int Width { get; init; }
     public int Height { get; init; }
     public long ProcessStartTimeUtcTicks { get; init; }
+    public int InitialShowCommand { get; init; } = 1;
 
     public string DisplayLabel =>
         $"{Title} | {ProcessName} (PID {ProcessId}) | {Width}×{Height} | X:{X} Y:{Y}";
@@ -28,6 +29,9 @@ public sealed class WindowCandidate
 public static class WindowScanner
 {
     private const uint WM_CLOSE = 0x0010;
+    private const int SW_SHOWNORMAL = 1;
+    private const int SW_MAXIMIZE = 3;
+    private const int SW_MINIMIZE = 6;
     private const int SW_RESTORE = 9;
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOZORDER = 0x0004;
@@ -51,6 +55,17 @@ public static class WindowScanner
     {
         public int X;
         public int Y;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct WINDOWPLACEMENT
+    {
+        public uint length;
+        public uint flags;
+        public uint showCmd;
+        public POINT ptMinPosition;
+        public POINT ptMaxPosition;
+        public RECT rcNormalPosition;
     }
 
     [DllImport("user32.dll")]
@@ -82,6 +97,12 @@ public static class WindowScanner
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int command);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT placement);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetWindowPlacement(IntPtr hWnd, ref WINDOWPLACEMENT placement);
 
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool SetWindowPos(
@@ -172,7 +193,13 @@ public static class WindowScanner
         return best;
     }
 
-    public static bool TryRestoreWindowPosition(IntPtr hWnd, int expectedProcessId, long expectedProcessStartTimeUtcTicks, int x, int y)
+    public static bool TryRestoreWindowPosition(
+        IntPtr hWnd,
+        int expectedProcessId,
+        long expectedProcessStartTimeUtcTicks,
+        int x,
+        int y,
+        int initialShowCommand = SW_SHOWNORMAL)
     {
         if (!IsExpectedSeafightWindow(hWnd, expectedProcessId, expectedProcessStartTimeUtcTicks))
             return false;
@@ -180,7 +207,19 @@ public static class WindowScanner
         if (!GetWindowRect(hWnd, out RECT rect))
             return false;
 
-        return SetWindowPos(
+        // Seafight peut recréer la fenêtre dans un état maximisé différent
+        // de celui d'avant le crash. On restaure d'abord l'état normal/maximisé,
+        // puis on applique la position écran.
+        int targetShowCommand = initialShowCommand == SW_MAXIMIZE
+            ? SW_MAXIMIZE
+            : SW_SHOWNORMAL;
+
+        ShowWindow(hWnd, targetShowCommand);
+
+        if (!GetWindowRect(hWnd, out rect))
+            return false;
+
+        bool moved = SetWindowPos(
             hWnd,
             IntPtr.Zero,
             x,
@@ -188,6 +227,20 @@ public static class WindowScanner
             rect.Right - rect.Left,
             rect.Bottom - rect.Top,
             SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+
+        if (!moved)
+            return false;
+
+        if (initialShowCommand == SW_MAXIMIZE)
+        {
+            ShowWindow(hWnd, SW_MAXIMIZE);
+            return true;
+        }
+
+        if (!GetWindowRect(hWnd, out RECT restored))
+            return false;
+
+        return restored.Left == x && restored.Top == y;
     }
 
     public static async Task<bool> ClickWindowRelativeAsync(
@@ -302,6 +355,14 @@ public static class WindowScanner
             if (!GetWindowRect(hWnd, out RECT rect))
                 return true;
 
+            var placement = new WINDOWPLACEMENT
+            {
+                length = (uint)Marshal.SizeOf<WINDOWPLACEMENT>()
+            };
+            int initialShowCommand = SW_SHOWNORMAL;
+            if (GetWindowPlacement(hWnd, ref placement))
+                initialShowCommand = unchecked((int)placement.showCmd);
+
             found.Add(new WindowCandidate
             {
                 Handle = hWnd,
@@ -312,7 +373,8 @@ public static class WindowScanner
                 Y = rect.Top,
                 Width = Math.Max(0, rect.Right - rect.Left),
                 Height = Math.Max(0, rect.Bottom - rect.Top),
-                ProcessStartTimeUtcTicks = processStartTimeUtcTicks
+                ProcessStartTimeUtcTicks = processStartTimeUtcTicks,
+                InitialShowCommand = initialShowCommand
             });
 
             return true;
