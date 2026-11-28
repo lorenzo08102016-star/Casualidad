@@ -39,6 +39,11 @@ jobs:
         run: |
           dotnet publish Updater/Casualidad.Updater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=${{ inputs.version }} -o artifacts/publish
 
+      - name: Ajouter l'installeur initial
+        shell: pwsh
+        run: |
+          Copy-Item "scripts/INSTALLER_CASUALIDAD.bat" "artifacts/publish/INSTALLER_CASUALIDAD.bat"
+
       - name: Créer l'archive et son SHA-256
         shell: pwsh
         run: |
