@@ -257,13 +257,10 @@ public partial class MainWindow : Window
                 return;
             }
 
-            bool hasPassword = AnkerCredentialService.HasSavedMasterPassword &&
-                               AnkerCredentialService.LoadMasterPassword() is char[] savedPassword;
-            if (hasPassword)
-            {
-                // The temporary verification copy is immediately cleared.
-                Array.Clear(savedPassword!, 0, savedPassword!.Length);
-            }
+            char[]? savedPassword = AnkerCredentialService.LoadMasterPassword();
+            bool hasPassword = savedPassword is not null && savedPassword.Length > 0;
+            if (savedPassword is not null)
+                Array.Clear(savedPassword, 0, savedPassword.Length);
 
             UnlockAnkerButton.IsEnabled = hasPassword;
             AnkerStatusText.Text = hasPassword
