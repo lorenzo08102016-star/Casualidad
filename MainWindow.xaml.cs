@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace Casualidad;
 
@@ -28,6 +29,7 @@ public partial class MainWindow : Window
         VersionText.Text = $"Version : {_updates.CurrentVersion}";
         _watchTimer.Tick += WatchTimer_Tick;
         UpdateStatusText.Text = "Prêt.";
+        LoadAnkerPath();
         AddLog("Casualidad démarré.");
     }
 
@@ -81,6 +83,74 @@ public partial class MainWindow : Window
         {
             _checkingForUpdates = false;
             UpdateButton.IsEnabled = true;
+        }
+    }
+
+
+    private void LoadAnkerPath()
+    {
+        string? path = AnkerLauncherService.LoadSavedPath();
+        if (!string.IsNullOrWhiteSpace(path) && AnkerLauncherService.IsValidLauncherPath(path))
+        {
+            AnkerPathTextBox.Text = path;
+            AnkerStatusText.Text = "Anker est configuré. Tu peux le lancer directement.";
+        }
+        else
+        {
+            AnkerPathTextBox.Text = "Aucun programme sélectionné.";
+            AnkerStatusText.Text = "Choisis Anker.exe ou son raccourci Windows pour commencer.";
+        }
+    }
+
+    private void ChooseAnker_Click(object sender, RoutedEventArgs e)
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Sélectionner Anker",
+            Filter = "Anker ou raccourci Windows (*.exe;*.lnk)|*.exe;*.lnk|Tous les fichiers (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false
+        };
+
+        if (dialog.ShowDialog(this) != true)
+            return;
+
+        try
+        {
+            AnkerLauncherService.SavePath(dialog.FileName);
+            AnkerPathTextBox.Text = dialog.FileName;
+            AnkerStatusText.Text = "Anker est enregistré. Clique sur OUVRIR ANKER pour lancer le client.";
+            AddLog("Chemin Anker enregistré : " + dialog.FileName);
+        }
+        catch (Exception ex)
+        {
+            AnkerStatusText.Text = "Impossible d'enregistrer le chemin Anker.";
+            MessageBox.Show(ex.Message, "Casualidad - Anker",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void LaunchAnker_Click(object sender, RoutedEventArgs e)
+    {
+        string path = AnkerPathTextBox.Text;
+        if (!AnkerLauncherService.IsValidLauncherPath(path))
+        {
+            MessageBox.Show("Sélectionne d'abord Anker.exe ou son raccourci Windows.",
+                "Casualidad - Anker", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+
+        try
+        {
+            AnkerLauncherService.Launch(path);
+            AnkerStatusText.Text = "Anker a été lancé. Le client Seafight doit s'ouvrir comme d'habitude.";
+            AddLog("Anker lancé.");
+        }
+        catch (Exception ex)
+        {
+            AnkerStatusText.Text = "Le lancement d'Anker a échoué.";
+            MessageBox.Show(ex.Message, "Casualidad - Anker",
+                MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
