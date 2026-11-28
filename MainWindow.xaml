@@ -86,6 +86,51 @@
     </Grid>
    </TabItem>
 
+
+   <TabItem Header="Anker">
+    <Grid Background="#191D25" Margin="8">
+     <Grid.RowDefinitions>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="Auto"/>
+      <RowDefinition Height="*"/>
+     </Grid.RowDefinitions>
+     <StackPanel Margin="24,24,24,14">
+      <TextBlock Text="LANCEMENT ANKER" FontSize="23" FontWeight="Bold" Foreground="White"/>
+      <TextBlock Text="Enregistre le programme ou le raccourci Anker une seule fois. Le bouton le lancera ensuite directement, et Anker ouvrira le client Seafight comme d'habitude."
+                 Foreground="#D5DCE7" FontSize="14" TextWrapping="Wrap" Margin="0,9,0,0"/>
+     </StackPanel>
+     <Border Grid.Row="1" Background="#202A32" BorderBrush="#36C7B0" BorderThickness="1"
+             CornerRadius="10" Padding="18" Margin="16,0,16,16">
+      <StackPanel>
+       <TextBlock Text="PROGRAMME ANKER" Foreground="#70E0D0" FontSize="15" FontWeight="Bold"/>
+       <TextBlock Text="Sélectionne le fichier Anker.exe ou son raccourci Windows (.lnk)."
+                  Foreground="#EDF2F7" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,8"/>
+       <TextBox x:Name="AnkerPathTextBox" IsReadOnly="True" Height="38"
+                Background="#F4F6FA" Foreground="#101722" BorderBrush="#718096"
+                VerticalContentAlignment="Center" Padding="9,5"
+                Text="Aucun programme sélectionné."/>
+       <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,12,0,0">
+        <Button x:Name="ChooseAnkerButton" Content="Choisir Anker…" Click="ChooseAnker_Click"/>
+        <Button x:Name="LaunchAnkerButton" Content="OUVRIR ANKER" Click="LaunchAnker_Click"
+                Background="#176B60" BorderBrush="#36C7B0" Padding="22,11"/>
+       </StackPanel>
+      </StackPanel>
+     </Border>
+     <Border Grid.Row="2" Background="#242B37" CornerRadius="9" Padding="16" Margin="16,0,16,16">
+      <StackPanel>
+       <TextBlock Text="ÉTAT DU LANCEMENT" Foreground="#AFC0D5" FontSize="12" FontWeight="Bold"/>
+       <TextBlock x:Name="AnkerStatusText" Text="Choisis le programme Anker pour commencer."
+                  Foreground="White" FontSize="15" FontWeight="SemiBold" Margin="0,8,0,0"
+                  TextWrapping="Wrap"/>
+      </StackPanel>
+     </Border>
+     <TextBlock Grid.Row="3" VerticalAlignment="Top" Margin="20,4,20,20"
+                Text="Casualidad ne stocke pas ton mot de passe. La connexion et la mémorisation de session restent gérées par Anker."
+                Foreground="#98A7B7" FontSize="12" TextWrapping="Wrap"/>
+    </Grid>
+   </TabItem>
+
    <TabItem Header="Watchdog Seafight">
     <ScrollViewer VerticalScrollBarVisibility="Auto">
      <StackPanel Background="#171C25" Margin="8">
