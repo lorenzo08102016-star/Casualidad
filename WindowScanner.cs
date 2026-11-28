@@ -116,7 +116,7 @@ public static class WindowScanner
     }
 
     public static WindowCandidate? FindReplacementMapWindow(
-        int protectedPagePid, int oldMapPid, int minimumWidth)
+        int protectedPagePid, IntPtr oldMapHandle, int minimumWidth)
     {
         var candidates = FindSeafightWindows();
         WindowCandidate? best = null;
@@ -126,7 +126,7 @@ public static class WindowScanner
         {
             if (!candidate.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase))
                 continue;
-            if (candidate.ProcessId == protectedPagePid || candidate.ProcessId == oldMapPid)
+            if (candidate.ProcessId == protectedPagePid || candidate.Handle == oldMapHandle)
                 continue;
             if (candidate.Width < minimumWidth || candidate.Height < 500)
                 continue;
@@ -149,8 +149,6 @@ public static class WindowScanner
             return false;
         if (!IsWindow(hWnd) || !GetCursorPos(out POINT originalCursor))
             return false;
-
-        bool restoreCursor = true;
 
         try
         {
@@ -187,8 +185,7 @@ public static class WindowScanner
         }
         finally
         {
-            if (restoreCursor)
-                SetCursorPos(originalCursor.X, originalCursor.Y);
+            SetCursorPos(originalCursor.X, originalCursor.Y);
         }
     }
 
@@ -216,11 +213,13 @@ public static class WindowScanner
             GetWindowThreadProcessId(hWnd, out uint pidValue);
             int pid = unchecked((int)pidValue);
             string processName = "Inconnu";
+            long processStartTimeUtcTicks = 0;
 
             try
             {
                 using Process process = Process.GetProcessById(pid);
                 processName = process.ProcessName;
+                processStartTimeUtcTicks = process.StartTime.ToUniversalTime().Ticks;
             }
             catch { }
 
@@ -236,7 +235,8 @@ public static class WindowScanner
                 X = rect.Left,
                 Y = rect.Top,
                 Width = Math.Max(0, rect.Right - rect.Left),
-                Height = Math.Max(0, rect.Bottom - rect.Top)
+                Height = Math.Max(0, rect.Bottom - rect.Top),
+                ProcessStartTimeUtcTicks = processStartTimeUtcTicks
             });
 
             return true;
