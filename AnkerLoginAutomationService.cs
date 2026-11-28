@@ -171,14 +171,9 @@ public static class AnkerLoginAutomationService
         {
             if (acceptCookies)
             {
-                if (IsCookieBannerVisible(window.Handle))
-                {
-                    await ClickRelativeAsync(window, rect, CookieAcceptX, CookieAcceptY);
-                    bool dismissed = await WaitUntilCookieBannerDismissedAsync(window.Handle, TimeSpan.FromSeconds(8));
-                    if (!dismissed)
-                        throw new InvalidOperationException("Le bouton « J'ACCEPTE » a été ciblé, mais la bannière est toujours visible. Clique-la manuellement une fois, puis relance l'ouverture du coffre.");
-                    await Task.Delay(900);
-                }
+                int acceptedBanners = await DismissAllCookieBannersAsync(window);
+                if (acceptedBanners > 0)
+                    await Task.Delay(500);
             }
 
             if (!GetWindowRect(window.Handle, out rect))
@@ -257,6 +252,57 @@ public static class AnkerLoginAutomationService
             rect.Top + (int)Math.Round(height * CookieAcceptY));
 
         return IsNearWhite(body) && IsConsentBlue(button);
+    }
+
+    private static async Task<int> DismissAllCookieBannersAsync(WindowCandidate window)
+    {
+        const int maximumBanners = 4;
+        const int stableAbsenceChecks = 3;
+        int acceptedCount = 0;
+        int absenceChecks = 0;
+        var totalTimer = Stopwatch.StartNew();
+
+        // Seafight may show another privacy panel shortly after the previous one closes.
+        // Require a short stable period with no panel before moving to the login form.
+        while (totalTimer.Elapsed < TimeSpan.FromSeconds(20))
+        {
+            if (!IsExpectedWindow(window) || GetForegroundWindow() != window.Handle)
+                throw new InvalidOperationException("La fenêtre Seafight a changé pendant le traitement des cookies. Aucun clic supplémentaire n'a été envoyé.");
+
+            if (!IsCookieBannerVisible(window.Handle))
+            {
+                absenceChecks++;
+                if (absenceChecks >= stableAbsenceChecks)
+                    return acceptedCount;
+
+                await Task.Delay(500);
+                continue;
+            }
+
+            absenceChecks = 0;
+            if (acceptedCount >= maximumBanners)
+                throw new InvalidOperationException("Plus de quatre bandeaux de confidentialité successifs ont été détectés. Arrêt de sécurité : termine les suivants manuellement.");
+
+            if (!GetWindowRect(window.Handle, out NativeRect currentRect))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la fenêtre Seafight avant d'accepter le bandeau.");
+
+            await ClickRelativeAsync(window, currentRect, CookieAcceptX, CookieAcceptY);
+            acceptedCount++;
+
+            bool dismissed = await WaitUntilCookieBannerDismissedAsync(
+                window.Handle, TimeSpan.FromSeconds(8));
+
+            if (!dismissed)
+                throw new InvalidOperationException("Le bandeau de confidentialité n'a pas disparu après le clic « J'ACCEPTE ». Termine-le manuellement, puis relance l'ouverture du coffre.");
+
+            // Allow a subsequent panel to render before checking again.
+            await Task.Delay(800);
+        }
+
+        if (IsCookieBannerVisible(window.Handle))
+            throw new InvalidOperationException("La séquence des bandeaux de confidentialité n'est pas terminée. Termine le bandeau restant manuellement et réessaie.");
+
+        return acceptedCount;
     }
 
     private static async Task<bool> WaitUntilCookieBannerDismissedAsync(IntPtr handle, TimeSpan timeout)
