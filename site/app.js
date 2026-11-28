@@ -1,6 +1,5 @@
 const REPOSITORY = "lorenzo08102016-star/Casualidad";
 const RELEASES_API = "https://api.github.com/repos/" + REPOSITORY + "/releases/latest";
-const RELEASES_PAGE = "https://github.com/" + REPOSITORY + "/releases";
 
 const versionElement = document.getElementById("release-version");
 const detailsElement = document.getElementById("release-details");
@@ -33,13 +32,15 @@ async function loadLatestRelease() {
       (asset.size / (1024 * 1024)).toFixed(1).replace(".", ",") + " Mo";
 
     downloadButton.href = asset.browser_download_url;
+    downloadButton.removeAttribute("aria-disabled");
     downloadButton.textContent = "Télécharger l’installateur Windows ↓";
     downloadButton.setAttribute("aria-label", "Télécharger l’installateur " + (release.tag_name || "Casualidad") + " pour Windows");
   } catch (error) {
     versionElement.textContent = "Téléchargement temporairement indisponible";
-    detailsElement.textContent = "Consulte les releases GitHub pour télécharger la dernière version.";
-    downloadButton.href = RELEASES_PAGE;
-    downloadButton.textContent = "Voir les versions GitHub ↗";
+    detailsElement.textContent = "Réessaie dans quelques instants.";
+    downloadButton.href = "#telechargement";
+    downloadButton.setAttribute("aria-disabled", "true");
+    downloadButton.textContent = "Téléchargement indisponible";
   }
 }
 
