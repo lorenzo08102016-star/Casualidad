@@ -5,6 +5,10 @@ on:
     branches:
       - main
     paths:
+      - "**/*.cs"
+      - "**/*.xaml"
+      - "**/*.csproj"
+      - "scripts/INSTALLER_CASUALIDAD.bat"
       - ".github/workflows/anker-private-test.yml"
 
 permissions:
