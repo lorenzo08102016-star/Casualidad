@@ -27,7 +27,7 @@ public sealed class UpdateService
         {
             string version = typeof(UpdateService).Assembly
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
-                .InformationalVersion ?? "0.6.1";
+                .InformationalVersion ?? "0.6.2";
 
             version = version.Split('+')[0];
             return Version.Parse(version);
@@ -37,7 +37,7 @@ public sealed class UpdateService
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient();
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Casualidad-Windows-App/0.6.1");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Casualidad-Windows-App/0.6.2");
         client.DefaultRequestHeaders.Accept.Add(
             new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
@@ -139,14 +139,12 @@ public sealed class UpdateService
         if (!File.Exists(updaterSource))
             throw new FileNotFoundException("Casualidad.Updater.exe est introuvable.", updaterSource);
 
-        // L'updater est copié dans le dossier temporaire pour pouvoir remplacer
-        // sa propre ancienne version dans le dossier d'installation.
-        string updaterTemp = Path.Combine(tempRoot, "Casualidad.Updater.exe");
-        File.Copy(updaterSource, updaterTemp, true);
-
+        // On lance toujours l'updater stable déjà installé, sans le recopier
+        // dans un nouveau dossier temporaire ni le remplacer à chaque release.
+        // Les archives de mise à jour normales ne contiennent plus l'updater.
         var start = new ProcessStartInfo
         {
-            FileName = updaterTemp,
+            FileName = updaterSource,
             WorkingDirectory = tempRoot,
             UseShellExecute = true
         };
