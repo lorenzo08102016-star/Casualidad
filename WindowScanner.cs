@@ -117,7 +117,11 @@ public static class WindowScanner
     }
 
     public static WindowCandidate? FindReplacementMapWindow(
-        int protectedPagePid, IntPtr oldMapHandle, int minimumWidth)
+        int protectedPagePid,
+        int oldMapPid,
+        long oldMapProcessStartTimeUtcTicks,
+        IntPtr oldMapHandle,
+        int minimumWidth)
     {
         var candidates = FindSeafightWindows();
         WindowCandidate? best = null;
@@ -129,6 +133,18 @@ public static class WindowScanner
                 continue;
             if (candidate.ProcessId == protectedPagePid || candidate.Handle == oldMapHandle)
                 continue;
+
+            // Do not mistake another window belonging to the old process instance
+            // for the newly launched game window. A reused PID is allowed only
+            // when its process start time is different.
+            if (candidate.ProcessId == oldMapPid &&
+                candidate.ProcessStartTimeUtcTicks == oldMapProcessStartTimeUtcTicks)
+                continue;
+
+            // Fail closed if Windows could not provide a stable process identity.
+            if (candidate.ProcessStartTimeUtcTicks <= 0)
+                continue;
+
             if (candidate.Width < minimumWidth || candidate.Height < 500)
                 continue;
 
@@ -144,11 +160,16 @@ public static class WindowScanner
     }
 
     public static async Task<bool> ClickWindowRelativeAsync(
-        IntPtr hWnd, double relativeX, double relativeY)
+        IntPtr hWnd,
+        int expectedProcessId,
+        long expectedProcessStartTimeUtcTicks,
+        double relativeX,
+        double relativeY)
     {
         if (relativeX <= 0 || relativeX >= 1 || relativeY <= 0 || relativeY >= 1)
             return false;
-        if (!IsWindow(hWnd) || !GetCursorPos(out POINT originalCursor))
+        if (!IsExpectedSeafightWindow(hWnd, expectedProcessId, expectedProcessStartTimeUtcTicks) ||
+            !GetCursorPos(out POINT originalCursor))
             return false;
 
         try
@@ -157,7 +178,8 @@ public static class WindowScanner
             SetForegroundWindow(hWnd);
             await Task.Delay(500);
 
-            if (!IsWindow(hWnd) || GetForegroundWindow() != hWnd)
+            if (GetForegroundWindow() != hWnd ||
+                !IsExpectedSeafightWindow(hWnd, expectedProcessId, expectedProcessStartTimeUtcTicks))
                 return false;
 
             if (!GetWindowRect(hWnd, out RECT rect))
@@ -175,7 +197,8 @@ public static class WindowScanner
                 return false;
 
             await Task.Delay(150);
-            if (GetForegroundWindow() != hWnd)
+            if (GetForegroundWindow() != hWnd ||
+                !IsExpectedSeafightWindow(hWnd, expectedProcessId, expectedProcessStartTimeUtcTicks))
                 return false;
 
             mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, UIntPtr.Zero);
@@ -187,6 +210,27 @@ public static class WindowScanner
         finally
         {
             SetCursorPos(originalCursor.X, originalCursor.Y);
+        }
+    }
+
+    private static bool IsExpectedSeafightWindow(
+        IntPtr hWnd, int expectedProcessId, long expectedProcessStartTimeUtcTicks)
+    {
+        if (expectedProcessStartTimeUtcTicks <= 0 ||
+            !TryGetWindowProcessId(hWnd, out int currentProcessId) ||
+            currentProcessId != expectedProcessId)
+            return false;
+
+        try
+        {
+            using Process process = Process.GetProcessById(expectedProcessId);
+            return !process.HasExited &&
+                   process.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase) &&
+                   process.StartTime.ToUniversalTime().Ticks == expectedProcessStartTimeUtcTicks;
+        }
+        catch
+        {
+            return false;
         }
     }
 
