@@ -595,14 +595,16 @@ public partial class MainWindow : Window
                 replacement.ProcessId,
                 replacement.ProcessStartTimeUtcTicks,
                 oldMap.X,
-                oldMap.Y);
+                oldMap.Y,
+                oldMap.InitialShowCommand);
 
             bool playPositionRestored = WindowScanner.TryRestoreWindowPosition(
                 protectedPage.Handle,
                 protectedPage.ProcessId,
                 protectedPage.ProcessStartTimeUtcTicks,
                 protectedPage.X,
-                protectedPage.Y);
+                protectedPage.Y,
+                protectedPage.InitialShowCommand);
 
             if (!mapPositionRestored || !playPositionRestored)
                 throw new InvalidOperationException(
