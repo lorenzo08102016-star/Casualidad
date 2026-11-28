@@ -587,6 +587,29 @@ public partial class MainWindow : Window
                 throw new TimeoutException("Le bouton Jouer a été cliqué, mais la nouvelle fenêtre carte n'a pas été détectée après 60 secondes. La page Jouer est restée protégée.");
 
             RefreshWindowChoicesAndSelect(replacement, protectedPage);
+
+            // Restore the exact initial X/Y positions captured before recovery.
+            // Only position is changed: the new map keeps whatever size Seafight chose.
+            bool mapPositionRestored = WindowScanner.TryRestoreWindowPosition(
+                replacement.Handle,
+                replacement.ProcessId,
+                replacement.ProcessStartTimeUtcTicks,
+                oldMap.X,
+                oldMap.Y);
+
+            bool playPositionRestored = WindowScanner.TryRestoreWindowPosition(
+                protectedPage.Handle,
+                protectedPage.ProcessId,
+                protectedPage.ProcessStartTimeUtcTicks,
+                protectedPage.X,
+                protectedPage.Y);
+
+            if (!mapPositionRestored || !playPositionRestored)
+                throw new InvalidOperationException(
+                    "La reconnexion a réussi, mais Casualidad n'a pas pu restaurer la position initiale d'une des deux fenêtres.");
+
+            AddLog($"Positions restaurées : carte {oldMap.X},{oldMap.Y} ; page Jouer {protectedPage.X},{protectedPage.Y}.");
+
             _hungReadings = 0;
             _watchTimer.Start();
             StartWatchButton.IsEnabled = false;
