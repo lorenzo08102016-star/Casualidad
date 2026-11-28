@@ -169,7 +169,7 @@
                    Foreground="White" FontSize="16" FontWeight="SemiBold" Margin="0,8,0,0"
                    TextWrapping="Wrap"/>
         <TextBlock x:Name="WatchdogDetailText"
-                   Text="La V0.6 détecte les blocages, mais ne ferme et ne redémarre encore aucune fenêtre."
+                   Text="Après trois contrôles bloqués, la récupération peut fermer uniquement le processus de la carte, cliquer sur Jouer et attendre la réapparition du jeu."
                    Foreground="#C6D1DF" FontSize="13" Margin="0,8,0,0" TextWrapping="Wrap"/>
        </StackPanel>
       </Border>
