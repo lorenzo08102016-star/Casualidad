@@ -3,13 +3,13 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using System.Windows.Automation;
 
 namespace Casualidad;
 
 /// <summary>
-/// Sends the Anker master password only to the verified Seafight login window.
-/// Coordinates are based on the user's supplied Anker login screenshots.
-/// This routine is user-triggered after the master-password dialog is visible.
+/// Automates the documented Anker login sequence on the user-selected Seafight window.
+/// Password bytes are supplied only from the local DPAPI store and are never logged.
 /// </summary>
 public static class AnkerLoginAutomationService
 {
@@ -20,7 +20,13 @@ public static class AnkerLoginAutomationService
     private const uint KeyEventUnicode = 0x0004;
     private const uint KeyEventKeyUp = 0x0002;
 
-    // Relative to the full Seafight window, matching the supplied screenshots.
+    // Relative positions from the user's supplied 1080x890 Seafight screenshots.
+    private const double CookieAcceptX = 0.90;
+    private const double CookieAcceptY = 0.95;
+    private const double UsernameFieldX = 0.50;
+    private const double UsernameFieldY = 0.43;
+    private const double FirstSavedAccountX = 0.18;
+    private const double FirstSavedAccountY = 0.47;
     private const double PasswordFieldX = 0.51;
     private const double PasswordFieldY = 0.517;
     private const double UnlockButtonX = 0.575;
@@ -28,10 +34,8 @@ public static class AnkerLoginAutomationService
     private const double LoginButtonX = 0.505;
     private const double LoginButtonY = 0.618;
 
-    private delegate bool EnumWindowsCallback(IntPtr hWnd, IntPtr lParam);
-
     [StructLayout(LayoutKind.Sequential)]
-    private struct Rect
+    private struct NativeRect
     {
         public int Left;
         public int Top;
@@ -97,7 +101,7 @@ public static class AnkerLoginAutomationService
     private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
     [DllImport("user32.dll")]
-    private static extern bool GetWindowRect(IntPtr hWnd, out Rect rect);
+    private static extern bool GetWindowRect(IntPtr hWnd, out NativeRect rect);
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int command);
@@ -120,10 +124,18 @@ public static class AnkerLoginAutomationService
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint inputCount, NativeInput[] inputs, int size);
 
-    public static async Task UnlockAndConnectAsync(WindowCandidate window, char[] masterPassword, bool clickConnect)
+    public static async Task UnlockAndConnectAsync(
+        WindowCandidate window,
+        char[] masterPassword,
+        string accountName,
+        bool acceptCookies,
+        bool clickConnect)
     {
         if (masterPassword is null || masterPassword.Length == 0)
             throw new ArgumentException("Aucun mot de passe principal Anker enregistré.", nameof(masterPassword));
+
+        if (string.IsNullOrWhiteSpace(accountName))
+            throw new ArgumentException("Indique le nom du compte à sélectionner dans le coffre Anker.", nameof(accountName));
 
         if (!IsExpectedWindow(window))
             throw new InvalidOperationException("La fenêtre Seafight détectée a changé ou n'est plus disponible. Relance Anker depuis Casualidad.");
@@ -133,21 +145,66 @@ public static class AnkerLoginAutomationService
         await Task.Delay(500);
 
         if (GetForegroundWindow() != window.Handle || !IsExpectedWindow(window))
-            throw new InvalidOperationException("Impossible d'activer la bonne fenêtre Seafight. Aucun mot de passe n'a été saisi.");
+            throw new InvalidOperationException("Impossible d'activer la bonne fenêtre Seafight. Aucun clic ni mot de passe n'a été envoyé.");
 
-        if (!GetWindowRect(window.Handle, out Rect rect))
+        if (!GetWindowRect(window.Handle, out NativeRect rect))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de lire la taille de la fenêtre Seafight.");
 
         int width = rect.Right - rect.Left;
         int height = rect.Bottom - rect.Top;
         if (width < 700 || height < 500)
-            throw new InvalidOperationException("La fenêtre Seafight est trop petite pour utiliser les positions du dialogue Anker. Agrandis-la puis réessaie.");
+            throw new InvalidOperationException("La fenêtre Seafight est trop petite pour les positions détectées. Agrandis-la puis réessaie.");
 
         if (!GetCursorPos(out Point originalCursor))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de mémoriser la position de la souris.");
 
         try
         {
+            if (acceptCookies)
+            {
+                bool privacyBannerDetected =
+                    ContainsAccessibleText(window.Handle, "J'ACCEPTE") ||
+                    ContainsAccessibleText(window.Handle, "Le respect de votre vie privée");
+
+                if (privacyBannerDetected)
+                {
+                    bool clickedAccept = TryClickAccessibleText(window.Handle, "J'ACCEPTE");
+                    if (!clickedAccept)
+                        await ClickRelativeAsync(window, rect, CookieAcceptX, CookieAcceptY);
+
+                    await Task.Delay(1600);
+                }
+            }
+
+            // Anker exposes its saved-credential vault from the Username field.
+            if (!GetWindowRect(window.Handle, out rect))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la fenêtre Seafight.");
+
+            await ClickRelativeAsync(window, rect, UsernameFieldX, UsernameFieldY);
+            await Task.Delay(450);
+
+            // Prefer the accessible account label. The coordinate fallback corresponds
+            // to the first saved-account row shown in the user's screenshot.
+            bool accountClicked = TryClickAccessibleText(window.Handle, accountName);
+            if (!accountClicked)
+            {
+                if (!GetWindowRect(window.Handle, out rect))
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la liste des comptes Anker.");
+
+                await ClickRelativeAsync(window, rect, FirstSavedAccountX, FirstSavedAccountY);
+            }
+
+            // Do not type the master password unless the expected Anker prompt is visible.
+            bool masterPromptDetected = await WaitForAccessibleTextAsync(
+                window.Handle, "Mot de passe principal", TimeSpan.FromSeconds(5));
+
+            if (!masterPromptDetected)
+                throw new InvalidOperationException(
+                    "Le compte « " + accountName + " » a été ciblé, mais la fenêtre « Mot de passe principal » n'a pas été détectée. Vérifie la liste « Mes identifiants » et le nom du compte, puis réessaie. Aucun mot de passe n'a été saisi.");
+
+            if (!GetWindowRect(window.Handle, out rect))
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la fenêtre du coffre Anker.");
+
             await ClickRelativeAsync(window, rect, PasswordFieldX, PasswordFieldY);
             await Task.Delay(120);
             SendUnicodeText(masterPassword);
@@ -164,7 +221,7 @@ public static class AnkerLoginAutomationService
                 if (!IsExpectedWindow(window) || GetForegroundWindow() != window.Handle)
                     throw new InvalidOperationException("La fenêtre Seafight a changé après le déverrouillage. Le bouton Connexion n'a pas été cliqué.");
 
-                if (!GetWindowRect(window.Handle, out Rect refreshedRect))
+                if (!GetWindowRect(window.Handle, out NativeRect refreshedRect))
                     throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la fenêtre Seafight.");
 
                 await ClickRelativeAsync(window, refreshedRect, LoginButtonX, LoginButtonY);
@@ -176,7 +233,110 @@ public static class AnkerLoginAutomationService
         }
     }
 
-    private static async Task ClickRelativeAsync(WindowCandidate window, Rect rect, double relativeX, double relativeY)
+    private static bool ContainsAccessibleText(IntPtr handle, string expectedText) =>
+        FindAccessibleElement(handle, expectedText, out _);
+
+    private static bool TryClickAccessibleText(IntPtr handle, string expectedText)
+    {
+        if (!FindAccessibleElement(handle, expectedText, out AutomationElement? element) ||
+            element is null)
+            return false;
+
+        try
+        {
+            var bounds = element.Current.BoundingRectangle;
+            if (bounds.IsEmpty || bounds.Width < 2 || bounds.Height < 2)
+                return false;
+
+            int x = (int)Math.Round(bounds.Left + bounds.Width / 2);
+            int y = (int)Math.Round(bounds.Top + bounds.Height / 2);
+            return ClickScreenPoint(x, y);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool FindAccessibleElement(
+        IntPtr handle, string expectedText, out AutomationElement? bestElement)
+    {
+        bestElement = null;
+        try
+        {
+            AutomationElement root = AutomationElement.FromHandle(handle);
+            AutomationElementCollection elements =
+                root.FindAll(TreeScope.Descendants, Condition.TrueCondition);
+
+            double bestArea = double.MaxValue;
+            foreach (AutomationElement element in elements)
+            {
+                try
+                {
+                    string name = element.Current.Name ?? string.Empty;
+                    if (name.Length == 0 ||
+                        !name.Contains(expectedText, StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    if (element.Current.IsOffscreen)
+                        continue;
+
+                    var bounds = element.Current.BoundingRectangle;
+                    if (bounds.IsEmpty || bounds.Width < 2 || bounds.Height < 2)
+                        continue;
+
+                    double area = bounds.Width * bounds.Height;
+                    bool isButton = element.Current.ControlType == ControlType.Button;
+
+                    if (bestElement is null ||
+                        (isButton && bestElement.Current.ControlType != ControlType.Button) ||
+                        (isButton == (bestElement.Current.ControlType == ControlType.Button) && area < bestArea))
+                    {
+                        bestElement = element;
+                        bestArea = area;
+                    }
+                }
+                catch { }
+            }
+
+            return bestElement is not null;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static async Task<bool> WaitForAccessibleTextAsync(
+        IntPtr handle, string expectedText, TimeSpan timeout)
+    {
+        var timer = Stopwatch.StartNew();
+        while (timer.Elapsed < timeout)
+        {
+            if (!IsWindow(handle))
+                return false;
+
+            if (ContainsAccessibleText(handle, expectedText))
+                return true;
+
+            await Task.Delay(250);
+        }
+
+        return false;
+    }
+
+    private static bool ClickScreenPoint(int x, int y)
+    {
+        if (!SetCursorPos(x, y))
+            return false;
+
+        mouse_event(MouseLeftDown, 0, 0, 0, UIntPtr.Zero);
+        mouse_event(MouseLeftUp, 0, 0, 0, UIntPtr.Zero);
+        return true;
+    }
+
+    private static async Task ClickRelativeAsync(
+        WindowCandidate window, NativeRect rect, double relativeX, double relativeY)
     {
         if (!IsExpectedWindow(window) || GetForegroundWindow() != window.Handle)
             throw new InvalidOperationException("La fenêtre Seafight n'est plus celle qui a été détectée.");
