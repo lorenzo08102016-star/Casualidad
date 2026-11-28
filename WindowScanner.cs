@@ -16,9 +16,9 @@ public sealed class WindowCandidate
     public int Y { get; init; }
     public int Width { get; init; }
     public int Height { get; init; }
+    public string DisplayLabel => $"{Title} | {ProcessName} (PID {ProcessId}) | {Width}×{Height} | X:{X} Y:{Y}";
 
-    public override string ToString() =>
-        $"{Title}  |  {ProcessName} (PID {ProcessId})  |  {Width}×{Height}  |  X:{X} Y:{Y}";
+    public override string ToString() => DisplayLabel;
 }
 
 public static class WindowScanner
