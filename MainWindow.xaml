@@ -66,7 +66,7 @@
    <TabItem Header="Accueil">
     <Grid Background="#191D25" Margin="8">
      <Image Source="Assets/Casualidad.ico" Width="470" Height="470"
-            Opacity="0.075" Stretch="Uniform"
+            Opacity="0.095" Stretch="Uniform"
             HorizontalAlignment="Right" VerticalAlignment="Center"
             Margin="0,0,34,0" IsHitTestVisible="False"/>
      <StackPanel Margin="34,40,310,20" VerticalAlignment="Top">
@@ -91,8 +91,8 @@
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
      </Grid.RowDefinitions>
-     <Image Source="Assets/Casualidad.ico" Width="500" Height="500"
-            Opacity="0.055" Stretch="Uniform"
+     <Image Source="Assets/Casualidad.ico" Grid.RowSpan="4"
+            Width="470" Height="470" Opacity="0.085" Stretch="Uniform"
             HorizontalAlignment="Right" VerticalAlignment="Center"
             Margin="0,0,28,0" IsHitTestVisible="False"/>
      <StackPanel Margin="24,24,24,14">
@@ -134,7 +134,7 @@
    <TabItem Header="Watchdog Seafight">
     <Grid Background="#171C25" Margin="8">
      <Image Source="Assets/Casualidad.ico" Width="560" Height="560"
-            Opacity="0.045" Stretch="Uniform"
+            Opacity="0.065" Stretch="Uniform"
             HorizontalAlignment="Right" VerticalAlignment="Center"
             Margin="0,0,12,0" IsHitTestVisible="False"/>
      <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
