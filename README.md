@@ -41,3 +41,21 @@ L'application vérifie la dernière release GitHub, contrôle l'empreinte SHA-25
 3. Cliquer sur **Run workflow**.
 4. Entrer la version, par exemple `0.7.0`.
 5. Lancer le workflow.
+
+
+## Site public — Casualidad Software
+
+Le site vitrine est dans le dossier `site/` et sera publié avec GitHub Pages :
+
+https://lorenzo08102016-star.github.io/Casualidad/
+
+Le bouton de téléchargement récupère le package complet `Casualidad-Installer-win-x64.zip` de la dernière release publique. Le site présente actuellement une bêta gratuite : aucun paiement, abonnement, compte client ou checkout n'est actif.
+
+## Projet futur de licences
+
+La conception non déployée est conservée dans :
+
+- `docs/licensing-architecture.md`
+- `docs/licensing-schema.sql`
+
+Ces documents préparent éventuellement une formule Pro par abonnement et une licence à vie. Ils ne mettent en place aucune vente ni contrôle de licence.
