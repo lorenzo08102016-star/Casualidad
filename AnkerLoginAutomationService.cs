@@ -224,6 +224,11 @@ public static class AnkerLoginAutomationService
                     throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la fenêtre Seafight.");
 
                 await ClickRelativeAsync(window, refreshedRect, LoginButtonX, LoginButtonY);
+
+                // After the account connection, Seafight can render a second privacy
+                // banner a little later than the first one. Watch briefly for it and
+                // process any additional banners before declaring auto-login complete.
+                await WaitForPostConnectionCookieBannersAsync(window);
             }
         }
         finally
@@ -252,6 +257,29 @@ public static class AnkerLoginAutomationService
             rect.Top + (int)Math.Round(height * CookieAcceptY));
 
         return IsNearWhite(body) && IsConsentBlue(button);
+    }
+
+    private static async Task WaitForPostConnectionCookieBannersAsync(WindowCandidate window)
+    {
+        const int watchMilliseconds = 10000;
+        var timer = Stopwatch.StartNew();
+
+        // Give the connected page time to render its second privacy panel. If none
+        // appears during this short window, continue normally without delaying login.
+        while (timer.ElapsedMilliseconds < watchMilliseconds)
+        {
+            if (!IsExpectedWindow(window) || GetForegroundWindow() != window.Handle)
+                throw new InvalidOperationException(
+                    "La fenêtre Seafight a changé après la connexion. La surveillance du bandeau secondaire a été arrêtée.");
+
+            if (IsCookieBannerVisible(window.Handle))
+            {
+                await DismissAllCookieBannersAsync(window);
+                return;
+            }
+
+            await Task.Delay(250);
+        }
     }
 
     private static async Task<int> DismissAllCookieBannersAsync(WindowCandidate window)
