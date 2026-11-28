@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using System.Windows;
 
 namespace Casualidad;
@@ -6,6 +7,7 @@ namespace Casualidad;
 public partial class MainWindow : Window
 {
     private readonly UpdateService _updates = new();
+    private bool _checkingForUpdates;
 
     public MainWindow()
     {
@@ -13,8 +15,24 @@ public partial class MainWindow : Window
         VersionText.Text = $"Version actuelle : {_updates.CurrentVersion}";
     }
 
+    private async void Window_Loaded(object sender, RoutedEventArgs e)
+    {
+        // Vérification discrète au démarrage : une fenêtre de confirmation
+        // apparaît uniquement lorsqu'une nouvelle version est disponible.
+        await CheckForUpdatesAsync(showUpToDateMessage: false);
+    }
+
     private async void UpdateButton_Click(object sender, RoutedEventArgs e)
     {
+        await CheckForUpdatesAsync(showUpToDateMessage: true);
+    }
+
+    private async Task CheckForUpdatesAsync(bool showUpToDateMessage)
+    {
+        if (_checkingForUpdates)
+            return;
+
+        _checkingForUpdates = true;
         UpdateButton.IsEnabled = false;
         StatusText.Text = "Vérification des mises à jour GitHub…";
 
@@ -25,6 +43,9 @@ public partial class MainWindow : Window
             if (!update.UpdateAvailable)
             {
                 StatusText.Text = $"Tu utilises la dernière version ({_updates.CurrentVersion}).";
+                if (showUpToDateMessage)
+                    MessageBox.Show(StatusText.Text, "Casualidad",
+                        MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
 
@@ -46,12 +67,14 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            StatusText.Text = "Impossible de vérifier ou d'installer la mise à jour.";
-            MessageBox.Show(ex.Message, "Casualidad - Mise à jour",
-                MessageBoxButton.OK, MessageBoxImage.Warning);
+            StatusText.Text = "Vérification des mises à jour indisponible.";
+            if (showUpToDateMessage)
+                MessageBox.Show(ex.Message, "Casualidad - Mise à jour",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
+            _checkingForUpdates = false;
             UpdateButton.IsEnabled = true;
         }
     }
