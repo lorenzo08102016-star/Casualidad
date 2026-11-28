@@ -1,0 +1,62 @@
+name: Publish Casualidad
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version à publier, par exemple 0.5.0 (sans le v)"
+        required: true
+        default: "0.5.0"
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: windows-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v4
+
+      - name: Installer .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Restaurer l'icône
+        shell: pwsh
+        run: |
+          $encoded = (Get-Content "Assets/Casualidad.ico.base64" -Raw).Trim()
+          [IO.File]::WriteAllBytes("Assets/Casualidad.ico", [Convert]::FromBase64String($encoded))
+
+      - name: Compiler Casualidad
+        shell: pwsh
+        run: |
+          dotnet publish Casualidad.csproj -c Release -r win-x64 --self-contained true -p:Version=${{ inputs.version }} -o artifacts/publish
+
+      - name: Compiler l'Updater
+        shell: pwsh
+        run: |
+          dotnet publish Updater/Casualidad.Updater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=${{ inputs.version }} -o artifacts/publish
+
+      - name: Créer l'archive et son SHA-256
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "artifacts/publish/*" -DestinationPath "Casualidad-win-x64.zip" -Force
+          $hash = (Get-FileHash "Casualidad-win-x64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "Casualidad-win-x64.zip.sha256" -Value "$hash  Casualidad-win-x64.zip" -NoNewline
+
+      - name: Publier la release GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version }}
+          target_commitish: main
+          name: Casualidad v${{ inputs.version }}
+          body: |
+            Version officielle de Casualidad.
+
+            Archive Windows x64 autonome. Le fichier SHA-256 permet à l'application de vérifier l'intégrité du téléchargement avant installation.
+          files: |
+            Casualidad-win-x64.zip
+            Casualidad-win-x64.zip.sha256
+          make_latest: true
