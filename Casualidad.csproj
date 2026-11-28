@@ -8,7 +8,7 @@
     <AssemblyName>Casualidad</AssemblyName>
     <RootNamespace>Casualidad</RootNamespace>
     <ApplicationIcon>Assets\Casualidad.ico</ApplicationIcon>
-    <Version>0.6.2</Version>
+    <Version>0.7.0</Version>
     <AssemblyVersion>$(Version).0</AssemblyVersion>
     <FileVersion>$(Version).0</FileVersion>
     <InformationalVersion>$(Version)</InformationalVersion>
