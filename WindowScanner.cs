@@ -29,6 +29,9 @@ public static class WindowScanner
 {
     private const uint WM_CLOSE = 0x0010;
     private const int SW_RESTORE = 9;
+    private const uint SWP_NOSIZE = 0x0001;
+    private const uint SWP_NOZORDER = 0x0004;
+    private const uint SWP_NOACTIVATE = 0x0010;
     private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
     private const uint MOUSEEVENTF_LEFTUP = 0x0004;
 
@@ -79,6 +82,16 @@ public static class WindowScanner
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int command);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(
+        IntPtr hWnd,
+        IntPtr hWndInsertAfter,
+        int x,
+        int y,
+        int width,
+        int height,
+        uint flags);
 
     [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
@@ -157,6 +170,24 @@ public static class WindowScanner
         }
 
         return best;
+    }
+
+    public static bool TryRestoreWindowPosition(IntPtr hWnd, int expectedProcessId, long expectedProcessStartTimeUtcTicks, int x, int y)
+    {
+        if (!IsExpectedSeafightWindow(hWnd, expectedProcessId, expectedProcessStartTimeUtcTicks))
+            return false;
+
+        if (!GetWindowRect(hWnd, out RECT rect))
+            return false;
+
+        return SetWindowPos(
+            hWnd,
+            IntPtr.Zero,
+            x,
+            y,
+            rect.Right - rect.Left,
+            rect.Bottom - rect.Top,
+            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     public static async Task<bool> ClickWindowRelativeAsync(
