@@ -8,8 +8,8 @@ using System.Windows.Automation;
 namespace Casualidad;
 
 /// <summary>
-/// Automates the documented Anker login sequence on the user-selected Seafight window.
-/// Password bytes are supplied only from the local DPAPI store and are never logged.
+/// Automates Anker's login screens on the exact Seafight window launched by Casualidad.
+/// Cookie consent is clicked only when its white panel and blue accept button are visually detected.
 /// </summary>
 public static class AnkerLoginAutomationService
 {
@@ -20,19 +20,19 @@ public static class AnkerLoginAutomationService
     private const uint KeyEventUnicode = 0x0004;
     private const uint KeyEventKeyUp = 0x0002;
 
-    // Relative positions from the user's supplied 1080x890 Seafight screenshots.
-    private const double CookieAcceptX = 0.90;
+    // Relative to the outer Seafight window; calibrated against the supplied screenshots.
+    private const double CookieAcceptX = 0.905;
     private const double CookieAcceptY = 0.95;
     private const double UsernameFieldX = 0.50;
     private const double UsernameFieldY = 0.43;
-    private const double FirstSavedAccountX = 0.18;
-    private const double FirstSavedAccountY = 0.47;
+    private const double SavedAccountX = 0.17;
+    private const double SavedAccountY = 0.467;
     private const double PasswordFieldX = 0.51;
-    private const double PasswordFieldY = 0.517;
+    private const double PasswordFieldY = 0.522;
     private const double UnlockButtonX = 0.575;
-    private const double UnlockButtonY = 0.647;
+    private const double UnlockButtonY = 0.65;
     private const double LoginButtonX = 0.505;
-    private const double LoginButtonY = 0.618;
+    private const double LoginButtonY = 0.62;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct NativeRect
@@ -124,6 +124,15 @@ public static class AnkerLoginAutomationService
     [DllImport("user32.dll", SetLastError = true)]
     private static extern uint SendInput(uint inputCount, NativeInput[] inputs, int size);
 
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetDC(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern int ReleaseDC(IntPtr hWnd, IntPtr hdc);
+
+    [DllImport("gdi32.dll")]
+    private static extern uint GetPixel(IntPtr hdc, int x, int y);
+
     public static async Task UnlockAndConnectAsync(
         WindowCandidate window,
         char[] masterPassword,
@@ -162,45 +171,40 @@ public static class AnkerLoginAutomationService
         {
             if (acceptCookies)
             {
-                bool privacyBannerDetected =
-                    ContainsAccessibleText(window.Handle, "J'ACCEPTE") ||
-                    ContainsAccessibleText(window.Handle, "Le respect de votre vie privée");
-
-                if (privacyBannerDetected)
+                if (IsCookieBannerVisible(window.Handle))
                 {
-                    bool clickedAccept = TryClickAccessibleText(window.Handle, "J'ACCEPTE");
-                    if (!clickedAccept)
-                        await ClickRelativeAsync(window, rect, CookieAcceptX, CookieAcceptY);
-
-                    await Task.Delay(1600);
+                    await ClickRelativeAsync(window, rect, CookieAcceptX, CookieAcceptY);
+                    bool dismissed = await WaitUntilCookieBannerDismissedAsync(window.Handle, TimeSpan.FromSeconds(8));
+                    if (!dismissed)
+                        throw new InvalidOperationException("Le bouton « J'ACCEPTE » a été ciblé, mais la bannière est toujours visible. Clique-la manuellement une fois, puis relance l'ouverture du coffre.");
+                    await Task.Delay(900);
                 }
             }
 
-            // Anker exposes its saved-credential vault from the Username field.
             if (!GetWindowRect(window.Handle, out rect))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la fenêtre Seafight.");
 
+            // Clicking Username opens Anker's saved-credentials vault.
             await ClickRelativeAsync(window, rect, UsernameFieldX, UsernameFieldY);
-            await Task.Delay(450);
+            await Task.Delay(500);
 
-            // Prefer the accessible account label. The coordinate fallback corresponds
-            // to the first saved-account row shown in the user's screenshot.
+            // Try the named account in the accessibility tree first; use the saved row
+            // position only if the embedded web client does not expose accessible text.
             bool accountClicked = TryClickAccessibleText(window.Handle, accountName);
             if (!accountClicked)
             {
                 if (!GetWindowRect(window.Handle, out rect))
                     throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la liste des comptes Anker.");
 
-                await ClickRelativeAsync(window, rect, FirstSavedAccountX, FirstSavedAccountY);
+                await ClickRelativeAsync(window, rect, SavedAccountX, SavedAccountY);
             }
 
-            // Do not type the master password unless the expected Anker prompt is visible.
-            bool masterPromptDetected = await WaitForAccessibleTextAsync(
-                window.Handle, "Mot de passe principal", TimeSpan.FromSeconds(5));
+            bool masterPromptDetected = await WaitForMasterPasswordPromptAsync(
+                window.Handle, TimeSpan.FromSeconds(7));
 
             if (!masterPromptDetected)
                 throw new InvalidOperationException(
-                    "Le compte « " + accountName + " » a été ciblé, mais la fenêtre « Mot de passe principal » n'a pas été détectée. Vérifie la liste « Mes identifiants » et le nom du compte, puis réessaie. Aucun mot de passe n'a été saisi.");
+                    "Le compte « " + accountName + " » a été ciblé, mais la fenêtre « Mot de passe principal » n'a pas été détectée. Vérifie que le compte apparaît bien dans « Mes identifiants » et que la fenêtre Anker est au premier plan. Aucun mot de passe n'a été saisi.");
 
             if (!GetWindowRect(window.Handle, out rect))
                 throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la fenêtre du coffre Anker.");
@@ -231,6 +235,134 @@ public static class AnkerLoginAutomationService
         {
             SetCursorPos(originalCursor.X, originalCursor.Y);
         }
+    }
+
+    private static bool IsCookieBannerVisible(IntPtr handle)
+    {
+        if (!GetWindowRect(handle, out NativeRect rect))
+            return false;
+
+        int width = rect.Right - rect.Left;
+        int height = rect.Bottom - rect.Top;
+        if (width < 700 || height < 500)
+            return false;
+
+        // The current Seafight privacy banner is a large white lower panel
+        // with a blue accept button in its lower-right corner.
+        uint body = ReadScreenPixel(
+            rect.Left + (int)Math.Round(width * 0.50),
+            rect.Top + (int)Math.Round(height * 0.80));
+        uint button = ReadScreenPixel(
+            rect.Left + (int)Math.Round(width * CookieAcceptX),
+            rect.Top + (int)Math.Round(height * CookieAcceptY));
+
+        return IsNearWhite(body) && IsConsentBlue(button);
+    }
+
+    private static async Task<bool> WaitUntilCookieBannerDismissedAsync(IntPtr handle, TimeSpan timeout)
+    {
+        var timer = Stopwatch.StartNew();
+        while (timer.Elapsed < timeout)
+        {
+            if (!IsWindow(handle))
+                return false;
+
+            if (!IsCookieBannerVisible(handle))
+                return true;
+
+            await Task.Delay(250);
+        }
+
+        return !IsCookieBannerVisible(handle);
+    }
+
+    private static bool IsMasterPasswordPromptVisible(IntPtr handle)
+    {
+        if (!GetWindowRect(handle, out NativeRect rect))
+            return false;
+
+        int width = rect.Right - rect.Left;
+        int height = rect.Bottom - rect.Top;
+        if (width < 700 || height < 500)
+            return false;
+
+        // The Anker master-password dialog in the supplied screenshots
+        // has a light input field near the centre and a dark header above it.
+        uint input = ReadScreenPixel(
+            rect.Left + (int)Math.Round(width * PasswordFieldX),
+            rect.Top + (int)Math.Round(height * PasswordFieldY));
+        uint header = ReadScreenPixel(
+            rect.Left + (int)Math.Round(width * 0.50),
+            rect.Top + (int)Math.Round(height * 0.42));
+
+        return IsNearWhite(input) && IsDark(header);
+    }
+
+    private static async Task<bool> WaitForMasterPasswordPromptAsync(IntPtr handle, TimeSpan timeout)
+    {
+        var timer = Stopwatch.StartNew();
+        while (timer.Elapsed < timeout)
+        {
+            if (!IsWindow(handle))
+                return false;
+
+            if (ContainsAccessibleText(handle, "Mot de passe principal") ||
+                IsMasterPasswordPromptVisible(handle))
+                return true;
+
+            await Task.Delay(250);
+        }
+
+        return false;
+    }
+
+    private static uint ReadScreenPixel(int x, int y)
+    {
+        IntPtr hdc = GetDC(IntPtr.Zero);
+        if (hdc == IntPtr.Zero)
+            return 0xFFFFFFFF;
+
+        try
+        {
+            return GetPixel(hdc, x, y);
+        }
+        finally
+        {
+            ReleaseDC(IntPtr.Zero, hdc);
+        }
+    }
+
+    private static bool IsNearWhite(uint color)
+    {
+        if (color == 0xFFFFFFFF)
+            return false;
+
+        int red = (int)(color & 0xFF);
+        int green = (int)((color >> 8) & 0xFF);
+        int blue = (int)((color >> 16) & 0xFF);
+        return red >= 225 && green >= 225 && blue >= 225;
+    }
+
+    private static bool IsConsentBlue(uint color)
+    {
+        if (color == 0xFFFFFFFF)
+            return false;
+
+        int red = (int)(color & 0xFF);
+        int green = (int)((color >> 8) & 0xFF);
+        int blue = (int)((color >> 16) & 0xFF);
+        return red <= 80 && green >= 65 && green <= 165 && blue >= 130;
+    }
+
+    private static bool IsDark(uint color)
+    {
+        if (color == 0xFFFFFFFF)
+            return false;
+
+        int red = (int)(color & 0xFF);
+        int green = (int)((color >> 8) & 0xFF);
+        int blue = (int)((color >> 16) & 0xFF);
+        return red < 70 && green < 70 && blue < 70;
     }
 
     private static bool ContainsAccessibleText(IntPtr handle, string expectedText) =>
@@ -305,24 +437,6 @@ public static class AnkerLoginAutomationService
         {
             return false;
         }
-    }
-
-    private static async Task<bool> WaitForAccessibleTextAsync(
-        IntPtr handle, string expectedText, TimeSpan timeout)
-    {
-        var timer = Stopwatch.StartNew();
-        while (timer.Elapsed < timeout)
-        {
-            if (!IsWindow(handle))
-                return false;
-
-            if (ContainsAccessibleText(handle, expectedText))
-                return true;
-
-            await Task.Delay(250);
-        }
-
-        return false;
     }
 
     private static bool ClickScreenPoint(int x, int y)
