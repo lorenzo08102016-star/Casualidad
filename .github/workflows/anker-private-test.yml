@@ -53,6 +53,7 @@ jobs:
           $hash = (Get-FileHash "Casualidad-Test-Anker-win-x64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
           Set-Content -Path "Casualidad-Test-Anker-win-x64.zip.sha256" -Value "$hash  Casualidad-Test-Anker-win-x64.zip" -NoNewline -Encoding ascii
 
+      # Build trigger: keep the private test package aligned with the latest main commit.
       - name: Créer une version brouillon non publiée
         uses: softprops/action-gh-release@v3
         with:
