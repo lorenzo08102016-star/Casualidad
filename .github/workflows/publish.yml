@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version à publier, par exemple 0.6.2 (sans le v)"
+        description: "Version à publier, par exemple 0.7.0 (sans le v)"
         required: true
-        default: "0.6.2"
+        default: "0.7.0"
 
 permissions:
   contents: write
