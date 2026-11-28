@@ -63,8 +63,9 @@ try
     foreach (string file in Directory.GetFiles(staging, "*", SearchOption.AllDirectories))
     {
         string relative = Path.GetRelativePath(staging, file);
-        string destination = Path.GetFullPath(Path.Combine(target, relative));
-        string targetRoot = Path.GetFullPath(target) + Path.DirectorySeparatorChar;
+        string normalizedTarget = Path.GetFullPath(target).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string destination = Path.GetFullPath(Path.Combine(normalizedTarget, relative));
+        string targetRoot = normalizedTarget + Path.DirectorySeparatorChar;
 
         if (!destination.StartsWith(targetRoot, StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException("Chemin de fichier invalide dans l'archive.");
@@ -80,7 +81,7 @@ try
     if (File.Exists(package))
         File.Delete(package);
 
-    string appPath = Path.Combine(target, "Casualidad.exe");
+    string appPath = Path.Combine(Path.GetFullPath(target), "Casualidad.exe");
     if (!File.Exists(appPath))
         throw new FileNotFoundException("Casualidad.exe est absent après la mise à jour.", appPath);
 
