@@ -588,14 +588,17 @@ public partial class MainWindow : Window
 
             RefreshWindowChoicesAndSelect(replacement, protectedPage);
 
-            // Restore the exact initial X/Y positions captured before recovery.
-            // Only position is changed: the new map keeps whatever size Seafight chose.
+            // Restore the exact initial position AND size captured before recovery.
+            // This keeps the map on the left and the protected Jouer page on the right,
+            // exactly as they were before the crash.
             bool mapPositionRestored = WindowScanner.TryRestoreWindowPosition(
                 replacement.Handle,
                 replacement.ProcessId,
                 replacement.ProcessStartTimeUtcTicks,
                 oldMap.X,
                 oldMap.Y,
+                oldMap.Width,
+                oldMap.Height,
                 oldMap.InitialShowCommand);
 
             bool playPositionRestored = WindowScanner.TryRestoreWindowPosition(
@@ -604,6 +607,8 @@ public partial class MainWindow : Window
                 protectedPage.ProcessStartTimeUtcTicks,
                 protectedPage.X,
                 protectedPage.Y,
+                protectedPage.Width,
+                protectedPage.Height,
                 protectedPage.InitialShowCommand);
 
             if (!mapPositionRestored || !playPositionRestored)
