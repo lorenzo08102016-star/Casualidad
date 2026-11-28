@@ -203,9 +203,9 @@ public partial class MainWindow : Window
     {
         if (_isRecovering) return;
 
-        if (_mapWindow is null || !WindowScanner.IsWindow(_mapWindow.Handle))
+        if (_mapWindow is null || !IsSeafightWindowIdentityValid(_mapWindow))
         {
-            StopMonitoring("La fenêtre de la carte a disparu. Actualise et sélectionne-la à nouveau.");
+            StopMonitoring("La fenêtre de la carte a disparu ou son identité de processus a changé. Actualise et sélectionne-la à nouveau.");
             return;
         }
 
@@ -293,7 +293,11 @@ public partial class MainWindow : Window
             AddLog($"Clic de reconnexion sur la page protégée PID {protectedPage.ProcessId}.");
 
             bool clicked = await WindowScanner.ClickWindowRelativeAsync(
-                protectedPage.Handle, PlayButtonRelativeX, PlayButtonRelativeY);
+                protectedPage.Handle,
+                protectedPage.ProcessId,
+                protectedPage.ProcessStartTimeUtcTicks,
+                PlayButtonRelativeX,
+                PlayButtonRelativeY);
 
             if (!clicked)
                 throw new InvalidOperationException("Windows n'a pas laissé Casualidad activer la page Jouer, ou la position du bouton n'a pas pu être confirmée. Aucun autre clic n'a été tenté.");
@@ -310,7 +314,11 @@ public partial class MainWindow : Window
                     throw new InvalidOperationException("La page Jouer protégée a disparu pendant la reconnexion.");
 
                 replacement = WindowScanner.FindReplacementMapWindow(
-                    protectedPage.ProcessId, oldMap.Handle, minimumWidth);
+                    protectedPage.ProcessId,
+                    oldMap.ProcessId,
+                    oldMap.ProcessStartTimeUtcTicks,
+                    oldMap.Handle,
+                    minimumWidth);
 
                 if (replacement is not null)
                     break;
@@ -371,7 +379,7 @@ public partial class MainWindow : Window
                 !process.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase))
                 return false;
 
-            return window.ProcessStartTimeUtcTicks == 0 ||
+            return window.ProcessStartTimeUtcTicks > 0 &&
                    process.StartTime.ToUniversalTime().Ticks == window.ProcessStartTimeUtcTicks;
         }
         catch
@@ -478,25 +486,31 @@ public partial class MainWindow : Window
         WindowCandidate replacement, WindowCandidate protectedPage)
     {
         _loadingWindowChoices = true;
-        var windows = WindowScanner.FindSeafightWindows();
+        try
+        {
+            var windows = WindowScanner.FindSeafightWindows();
 
-        MapWindowComboBox.ItemsSource = null;
-        PlayWindowComboBox.ItemsSource = null;
-        MapWindowComboBox.ItemsSource = windows;
-        PlayWindowComboBox.ItemsSource = windows;
+            MapWindowComboBox.ItemsSource = null;
+            PlayWindowComboBox.ItemsSource = null;
+            MapWindowComboBox.ItemsSource = windows;
+            PlayWindowComboBox.ItemsSource = windows;
 
-        _mapWindow = windows.FirstOrDefault(w => w.Handle == replacement.Handle);
-        _playWindow = windows.FirstOrDefault(w => w.Handle == protectedPage.Handle);
+            _mapWindow = windows.FirstOrDefault(w => w.Handle == replacement.Handle);
+            _playWindow = windows.FirstOrDefault(w => w.Handle == protectedPage.Handle);
 
-        MapWindowComboBox.SelectedItem = _mapWindow;
-        PlayWindowComboBox.SelectedItem = _playWindow;
+            MapWindowComboBox.SelectedItem = _mapWindow;
+            PlayWindowComboBox.SelectedItem = _playWindow;
 
-        MapWindowDetails.Text = Describe(_mapWindow);
-        PlayWindowDetails.Text = Describe(_playWindow);
-        _loadingWindowChoices = false;
+            MapWindowDetails.Text = Describe(_mapWindow);
+            PlayWindowDetails.Text = Describe(_playWindow);
 
-        if (_mapWindow is null || _playWindow is null)
-            throw new InvalidOperationException("La nouvelle fenêtre carte ou la page protégée n'a pas pu être actualisée dans la liste.");
+            if (_mapWindow is null || _playWindow is null)
+                throw new InvalidOperationException("La nouvelle fenêtre carte ou la page protégée n'a pas pu être actualisée dans la liste.");
+        }
+        finally
+        {
+            _loadingWindowChoices = false;
+        }
     }
 
     private void AddLog(string message)
