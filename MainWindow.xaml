@@ -85,16 +85,16 @@
 
    <TabItem Header="Anker">
     <Grid Background="#191D25" Margin="8">
-     <Image Source="Assets/Casualidad.ico" Width="500" Height="500"
-            Opacity="0.055" Stretch="Uniform"
-            HorizontalAlignment="Right" VerticalAlignment="Center"
-            Margin="0,0,28,0" IsHitTestVisible="False"/>
      <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
      </Grid.RowDefinitions>
+     <Image Source="Assets/Casualidad.ico" Width="500" Height="500"
+            Opacity="0.055" Stretch="Uniform"
+            HorizontalAlignment="Right" VerticalAlignment="Center"
+            Margin="0,0,28,0" IsHitTestVisible="False"/>
      <StackPanel Margin="24,24,24,14">
       <TextBlock Text="LANCEMENT ANKER" FontSize="23" FontWeight="Bold" Foreground="White"/>
       <TextBlock Text="Enregistre le programme ou le raccourci Anker une seule fois. Le bouton le lancera ensuite directement, et Anker ouvrira le client Seafight comme d'habitude."
