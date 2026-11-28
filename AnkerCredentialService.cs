@@ -143,8 +143,8 @@ public static class AnkerCredentialService
         }
         finally
         {
-            FreeBlob(ref input);
-            FreeBlob(ref output);
+            FreeHGlobalBlob(ref input);
+            FreeLocalBlob(ref output);
         }
     }
 
@@ -169,8 +169,8 @@ public static class AnkerCredentialService
         }
         finally
         {
-            FreeBlob(ref input);
-            FreeBlob(ref output);
+            FreeHGlobalBlob(ref input);
+            FreeLocalBlob(ref output);
             if (description != IntPtr.Zero)
                 LocalFree(description);
         }
@@ -183,14 +183,25 @@ public static class AnkerCredentialService
         return new DataBlob { Size = data.Length, Data = memory };
     }
 
-    private static void FreeBlob(ref DataBlob blob)
+    private static void FreeHGlobalBlob(ref DataBlob blob)
     {
         if (blob.Data != IntPtr.Zero)
         {
-            // Clear native memory before releasing it.
             for (int i = 0; i < blob.Size; i++)
                 Marshal.WriteByte(blob.Data, i, 0);
             Marshal.FreeHGlobal(blob.Data);
+            blob.Data = IntPtr.Zero;
+            blob.Size = 0;
+        }
+    }
+
+    private static void FreeLocalBlob(ref DataBlob blob)
+    {
+        if (blob.Data != IntPtr.Zero)
+        {
+            for (int i = 0; i < blob.Size; i++)
+                Marshal.WriteByte(blob.Data, i, 0);
+            LocalFree(blob.Data);
             blob.Data = IntPtr.Zero;
             blob.Size = 0;
         }
