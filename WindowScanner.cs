@@ -199,36 +199,26 @@ public static class WindowScanner
         long expectedProcessStartTimeUtcTicks,
         int x,
         int y,
+        int width,
+        int height,
         int initialShowCommand = SW_SHOWNORMAL)
     {
         if (!IsExpectedSeafightWindow(hWnd, expectedProcessId, expectedProcessStartTimeUtcTicks))
             return false;
 
-        if (!GetWindowRect(hWnd, out RECT rect))
-            return false;
+        // Après un crash, Seafight peut recréer la fenêtre avec une taille différente.
+        // On remet d'abord la fenêtre en mode normal, puis on restaure EXACTEMENT
+        // la position et la taille qu'elle avait avant le crash.
+        ShowWindow(hWnd, SW_SHOWNORMAL);
 
-        // Seafight peut recréer la fenêtre dans un état maximisé différent
-        // de celui d'avant le crash. On restaure d'abord l'état normal/maximisé,
-        // puis on applique la position écran.
-        int targetShowCommand = initialShowCommand == SW_MAXIMIZE
-            ? SW_MAXIMIZE
-            : SW_SHOWNORMAL;
-
-        ShowWindow(hWnd, targetShowCommand);
-
-        if (!GetWindowRect(hWnd, out rect))
-            return false;
-
-        bool moved = SetWindowPos(
-            hWnd,
-            IntPtr.Zero,
-            x,
-            y,
-            rect.Right - rect.Left,
-            rect.Bottom - rect.Top,
-            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-
-        if (!moved)
+        if (!SetWindowPos(
+                hWnd,
+                IntPtr.Zero,
+                x,
+                y,
+                Math.Max(300, width),
+                Math.Max(300, height),
+                SWP_NOZORDER | SWP_NOACTIVATE))
             return false;
 
         if (initialShowCommand == SW_MAXIMIZE)
@@ -240,7 +230,13 @@ public static class WindowScanner
         if (!GetWindowRect(hWnd, out RECT restored))
             return false;
 
-        return restored.Left == x && restored.Top == y;
+        int restoredWidth = restored.Right - restored.Left;
+        int restoredHeight = restored.Bottom - restored.Top;
+
+        return restored.Left == x &&
+               restored.Top == y &&
+               restoredWidth == Math.Max(300, width) &&
+               restoredHeight == Math.Max(300, height);
     }
 
     public static async Task<bool> ClickWindowRelativeAsync(
