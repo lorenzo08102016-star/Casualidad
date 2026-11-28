@@ -221,7 +221,7 @@ public static class AnkerLoginAutomationService
         }
 
         uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeInput>());
-        if (sent != inputs.Length)
+        if (sent != (uint)inputs.Length)
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows n'a pas pu saisir tout le mot de passe dans la fenêtre Anker.");
     }
 
