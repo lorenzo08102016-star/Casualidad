@@ -25,7 +25,7 @@ Avant l'installation, l'application et son updater vérifient l'empreinte SHA-25
 4. Entrer la version sans le préfixe `v`, par exemple `0.5.0`.
 5. Lancer le workflow.
 
-Le workflow compile l'application et l'updater sur Windows, construit l'archive et publie la release.
+Le workflow installe .NET 10 LTS, compile l'application et l'updater sur Windows, construit l'archive et publie la release.
 
 ## Première migration
 
@@ -33,7 +33,7 @@ La version 0.4 installée précédemment ne connaît pas encore l'API GitHub Rel
 
 ## Build local
 
-Sur Windows avec le SDK .NET 8 :
+Sur Windows avec le SDK .NET 10 :
 
 ```bat
 Build-Casualidad.bat
