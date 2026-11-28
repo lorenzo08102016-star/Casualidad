@@ -1,0 +1,71 @@
+name: Build test privé Anker
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/anker-private-test.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-private-test:
+    runs-on: windows-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v7
+
+      - name: Installer .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restaurer l'icône
+        shell: pwsh
+        run: |
+          $encoded = (Get-Content "Assets/Casualidad.ico.base64" -Raw).Trim()
+          [IO.File]::WriteAllBytes("Assets/Casualidad.ico", [Convert]::FromBase64String($encoded))
+
+      - name: Compiler Casualidad avec l'onglet Anker
+        shell: pwsh
+        run: |
+          dotnet publish Casualidad.csproj -c Release -r win-x64 --self-contained true -o artifacts/app
+
+      - name: Compiler l'outil de mise à jour
+        shell: pwsh
+        run: |
+          dotnet publish Updater/Casualidad.Updater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/updater
+
+      - name: Préparer le paquet complet de test
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path "artifacts/installer" | Out-Null
+          Copy-Item "artifacts/app/*" "artifacts/installer/" -Recurse -Force
+          Copy-Item "artifacts/updater/Casualidad.Updater.exe" "artifacts/installer/Casualidad.Updater.exe" -Force
+          Copy-Item "scripts/INSTALLER_CASUALIDAD.bat" "artifacts/installer/INSTALLER_CASUALIDAD.bat" -Force
+          Compress-Archive -Path "artifacts/installer/*" -DestinationPath "Casualidad-Test-Anker-win-x64.zip" -Force
+          $hash = (Get-FileHash "Casualidad-Test-Anker-win-x64.zip" -Algorithm SHA256).Hash.ToLowerInvariant()
+          Set-Content -Path "Casualidad-Test-Anker-win-x64.zip.sha256" -Value "$hash  Casualidad-Test-Anker-win-x64.zip" -NoNewline -Encoding ascii
+
+      - name: Créer une version brouillon non publiée
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: test-anker-private-${{ github.run_number }}
+          target_commitish: main
+          name: Casualidad - Test privé Anker #${{ github.run_number }}
+          body: |
+            Paquet de test privé pour vérifier l'intégration du lanceur Anker.
+
+            Cette version est enregistrée en brouillon et n'est pas publiée.
+            Elle ne remplace pas la version officielle V0.7.0 et n'est pas proposée par le système de mise à jour.
+          draft: true
+          prerelease: false
+          make_latest: false
+          fail_on_unmatched_files: true
+          files: |
+            Casualidad-Test-Anker-win-x64.zip
+            Casualidad-Test-Anker-win-x64.zip.sha256
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
