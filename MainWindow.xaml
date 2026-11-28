@@ -65,15 +65,11 @@
               Foreground="White" BorderBrush="#465164" FontSize="13">
    <TabItem Header="Accueil">
     <Grid Background="#191D25" Margin="8">
-     <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="180"/>
-      <ColumnDefinition Width="*"/>
-     </Grid.ColumnDefinitions>
-     <Border Width="150" Height="150" CornerRadius="14" Background="#111318"
-             HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16,20,0,0">
-      <Image Source="Assets/Casualidad.ico" Stretch="Uniform" Margin="8"/>
-     </Border>
-     <StackPanel Grid.Column="1" Margin="18,24,24,20">
+     <Image Source="Assets/Casualidad.ico" Width="470" Height="470"
+            Opacity="0.075" Stretch="Uniform"
+            HorizontalAlignment="Right" VerticalAlignment="Center"
+            Margin="0,0,34,0" IsHitTestVisible="False"/>
+     <StackPanel Margin="34,40,310,20" VerticalAlignment="Top">
       <TextBlock Text="Bienvenue dans Casualidad" FontSize="25"
                  FontWeight="SemiBold" Foreground="White"/>
       <TextBlock x:Name="UpdateStatusText" Text="Prêt." FontSize="15"
@@ -89,6 +85,10 @@
 
    <TabItem Header="Anker">
     <Grid Background="#191D25" Margin="8">
+     <Image Source="Assets/Casualidad.ico" Width="500" Height="500"
+            Opacity="0.055" Stretch="Uniform"
+            HorizontalAlignment="Right" VerticalAlignment="Center"
+            Margin="0,0,28,0" IsHitTestVisible="False"/>
      <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
@@ -132,8 +132,13 @@
    </TabItem>
 
    <TabItem Header="Watchdog Seafight">
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-     <StackPanel Background="#171C25" Margin="8">
+    <Grid Background="#171C25" Margin="8">
+     <Image Source="Assets/Casualidad.ico" Width="560" Height="560"
+            Opacity="0.045" Stretch="Uniform"
+            HorizontalAlignment="Right" VerticalAlignment="Center"
+            Margin="0,0,12,0" IsHitTestVisible="False"/>
+     <ScrollViewer VerticalScrollBarVisibility="Auto" Background="Transparent">
+      <StackPanel Margin="8">
       <StackPanel Margin="20,18,20,16">
        <TextBlock Text="SURVEILLANCE SEAFIGHT" FontSize="23" FontWeight="Bold" Foreground="White"/>
        <TextBlock Text="Deux fenêtres doivent être sélectionnées : la carte à gauche et la page Jouer à droite."
@@ -224,8 +229,9 @@
       <ListBox x:Name="WatchdogLogList" Height="130" Margin="16,0,16,20"
                Background="#0C121A" Foreground="#E6EDF5" BorderBrush="#465164"
                FontSize="12"/>
-     </StackPanel>
-    </ScrollViewer>
+      </StackPanel>
+     </ScrollViewer>
+    </Grid>
    </TabItem>
   </TabControl>
 
