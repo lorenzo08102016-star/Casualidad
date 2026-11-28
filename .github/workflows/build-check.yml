@@ -1,0 +1,43 @@
+name: Casualidad Build Check
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "**/*.cs"
+      - "**/*.xaml"
+      - "**/*.csproj"
+      - ".github/workflows/build-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Récupérer le dépôt
+        uses: actions/checkout@v7
+
+      - name: Installer .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restaurer l'icône
+        shell: pwsh
+        run: |
+          $encoded = (Get-Content "Assets/Casualidad.ico.base64" -Raw).Trim()
+          [IO.File]::WriteAllBytes("Assets/Casualidad.ico", [Convert]::FromBase64String($encoded))
+
+      - name: Compiler l'application Windows
+        shell: pwsh
+        run: |
+          dotnet publish Casualidad.csproj -c Release -r win-x64 --self-contained true -o artifacts/app
+
+      - name: Compiler l'outil de mise à jour
+        shell: pwsh
+        run: |
+          dotnet publish Updater/Casualidad.Updater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o artifacts/updater
