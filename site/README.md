@@ -6,7 +6,7 @@ Site statique en HTML, CSS et JavaScript natifs. Aucun framework ni service de p
 
 - Page d'accueil et présentation de Casualidad.
 - Fonctionnalités et avertissement bêta.
-- Bouton de téléchargement connecté à la dernière GitHub Release publique.
+- Bouton de téléchargement connecté à la dernière GitHub Release publique, avec le package complet d'installation.
 - FAQ et lien vers le dépôt.
 - Aucune inscription, vente, commande ou collecte de paiement.
 
@@ -26,7 +26,7 @@ Le lien peut rester indisponible tant que GitHub Pages n'a pas été activé dan
 
 ## Version et téléchargement
 
-Le fichier app.js appelle l'API publique GitHub Releases pour récupérer la dernière version et l'URL de l'archive Windows. Si l'API n'est pas disponible, le bouton renvoie vers la page générale des releases.
+Le fichier app.js appelle l'API publique GitHub Releases pour récupérer la dernière version et l'URL de l'installateur Windows complet. Si l'API n'est pas disponible, le bouton renvoie vers la page générale des releases.
 
 ## Futur système de licences
 
