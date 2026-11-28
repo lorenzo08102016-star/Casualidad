@@ -2,34 +2,31 @@
 
 Application Windows native en C# / WPF pour accompagner Seafight.
 
-## Dépôt et versions
+## Mises à jour
 
-Les sources de l'application sont conservées dans ce dépôt :
+Les versions sont publiées dans l'onglet **Releases** de ce dépôt.
 
-https://github.com/lorenzo08102016-star/Casualidad
+Chaque release contient deux packages :
 
-Les versions Windows sont publiées dans l'onglet **Releases**.
+- `Casualidad-win-x64.zip` : package de mise à jour de l'application. Il **n'inclut pas** `Casualidad.Updater.exe`, afin que les installations existantes conservent le même updater entre les versions.
+- `Casualidad-Installer-win-x64.zip` : package complet pour une nouvelle installation, avec l'application, l'updater et le script d'installation.
+- `Casualidad-win-x64.zip.sha256` : empreinte SHA-256 du package de mise à jour.
 
-Casualidad interroge l'API publique GitHub Releases pour trouver la dernière version. Chaque release doit contenir :
+L'application vérifie la dernière release GitHub. Avant installation, elle contrôle l'empreinte SHA-256, puis lance l'updater déjà installé depuis son emplacement permanent. L'updater attend la fermeture de Casualidad, remplace les fichiers de l'application et la relance. Les mises à jour normales ne remplacent donc plus l'exécutable de l'updater.
 
-- `Casualidad-win-x64.zip` : les fichiers publiés Windows x64 ;
-- `Casualidad-win-x64.zip.sha256` : l'empreinte SHA-256 de cette archive.
-
-Avant l'installation, l'application et son updater vérifient l'empreinte SHA-256. L'updater attend la fermeture de Casualidad, remplace les fichiers dans le dossier d'installation puis relance l'application.
-
-## Publication d'une version
+## Publication
 
 1. Ouvrir l'onglet **Actions**.
 2. Sélectionner **Publish Casualidad**.
 3. Cliquer sur **Run workflow**.
-4. Entrer la version sans le préfixe `v`, par exemple `0.5.0`.
+4. Entrer la version sans le préfixe `v`, par exemple `0.6.2`.
 5. Lancer le workflow.
 
-Le workflow installe .NET 10 LTS, compile l'application et l'updater sur Windows, construit l'archive et publie la release.
+Le workflow compile l'application et prépare séparément le package de mise à jour et le package d'installation complète.
 
-## Première migration
+## Note antivirus
 
-La version 0.4 installée précédemment ne connaît pas encore l'API GitHub Releases. Elle doit être remplacée une fois par la première build 0.5 via `INSTALLER_CASUALIDAD.bat`. Les versions suivantes pourront être proposées directement dans l'application.
+L'updater est un exécutable Windows personnalisé. Le fait de le conserver entre les versions évite de distribuer un nouveau binaire d'updater à chaque mise à jour, mais ne garantit pas qu'un antivirus ne l'analysera plus. Une signature numérique cohérente et une soumission d'éventuel faux positif au fournisseur antivirus restent les meilleures voies pour établir la confiance.
 
 ## Build local
 
@@ -38,5 +35,3 @@ Sur Windows avec le SDK .NET 10 :
 ```bat
 Build-Casualidad.bat
 ```
-
-Le fichier source de l'icône est conservé sous forme Base64 dans `Assets/Casualidad.ico.base64` ; le script de restauration recrée le fichier ICO avant la compilation.
