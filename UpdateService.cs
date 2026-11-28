@@ -27,7 +27,7 @@ public sealed class UpdateService
         {
             string version = typeof(UpdateService).Assembly
                 .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
-                .InformationalVersion ?? "0.5.1";
+                .InformationalVersion ?? "0.5.2";
 
             version = version.Split('+')[0];
             return Version.Parse(version);
@@ -37,7 +37,7 @@ public sealed class UpdateService
     private static HttpClient CreateHttpClient()
     {
         var client = new HttpClient();
-        client.DefaultRequestHeaders.UserAgent.ParseAdd("Casualidad-Windows-App/0.5.1");
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("Casualidad-Windows-App/0.5.2");
         client.DefaultRequestHeaders.Accept.Add(
             new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
         return client;
