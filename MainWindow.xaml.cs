@@ -74,6 +74,18 @@ public partial class MainWindow : Window
         }
     }
 
+    private void OverlayOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (OverlayTitleBar is null)
+            return;
+
+        double opacity = Math.Clamp(e.NewValue / 100.0, 0.20, 1.0);
+        OverlayTitleBar.Opacity = opacity;
+
+        if (OverlayOpacityValueText is not null)
+            OverlayOpacityValueText.Text = $"{Math.Round(e.NewValue):0} %";
+    }
+
     private void MinimizeOverlayButton_Click(object sender, RoutedEventArgs e)
     {
         WindowState = WindowState.Minimized;
@@ -95,8 +107,8 @@ public partial class MainWindow : Window
         {
             _expandedOverlayHeight = Math.Max(180, ActualHeight);
             MainContentGrid.Visibility = Visibility.Collapsed;
-            MinHeight = 34;
-            Height = 34;
+            MinHeight = 30;
+            Height = 30;
             CollapseOverlayButton.Content = "▲";
             _overlayCollapsed = true;
             return;
