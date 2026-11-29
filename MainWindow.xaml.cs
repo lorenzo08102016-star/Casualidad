@@ -17,7 +17,6 @@ public partial class MainWindow : Window
 
     private readonly UpdateService _updates = new();
     private readonly DispatcherTimer _watchTimer = new() { Interval = TimeSpan.FromSeconds(2) };
-    private readonly DispatcherTimer _adrenalineTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly AdrenalineGaugeService _adrenalineGauge = new();
     private bool _adrenalineReadInProgress;
     private WindowCandidate? _mapWindow;
@@ -34,7 +33,6 @@ public partial class MainWindow : Window
         InitializeComponent();
         VersionText.Text = $"Version : {_updates.CurrentVersion}";
         _watchTimer.Tick += WatchTimer_Tick;
-        _adrenalineTimer.Tick += AdrenalineTimer_Tick;
         UpdateStatusText.Text = "Prêt.";
         LoadAnkerPath();
         LoadAnkerMasterPasswordState();
@@ -413,7 +411,6 @@ public partial class MainWindow : Window
 
         _hungReadings = 0;
         _watchTimer.Start();
-        _adrenalineTimer.Start();
         StartWatchButton.IsEnabled = false;
         StopWatchButton.IsEnabled = true;
         RefreshWindowsButton.IsEnabled = false;
@@ -449,7 +446,6 @@ public partial class MainWindow : Window
     private void StopMonitoring(string reason)
     {
         _watchTimer.Stop();
-        _adrenalineTimer.Stop();
         _adrenalineReadInProgress = false;
         StartWatchButton.IsEnabled = true;
         StopWatchButton.IsEnabled = false;
@@ -490,6 +486,11 @@ public partial class MainWindow : Window
             return;
         }
 
+        // La jauge Poussée d'adrénaline fait maintenant partie directement de la boucle watchdog.
+        // Une seule boucle surveille donc la carte et déclenche automatiquement l'action à 100 %.
+        if (_adrenalineGauge.IsAvailable && !_adrenalineReadInProgress)
+            await MonitorAdrenalineGaugeAsync(_mapWindow);
+
         if (WindowScanner.IsHungAppWindow(_mapWindow.Handle))
         {
             _hungReadings++;
@@ -517,14 +518,6 @@ public partial class MainWindow : Window
                     "Casualidad - Blocage détecté", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
-    }
-
-    private void AdrenalineTimer_Tick(object? sender, EventArgs e)
-    {
-        if (_isRecovering || _mapWindow is null || !_adrenalineGauge.IsAvailable || _adrenalineReadInProgress)
-            return;
-
-        _ = MonitorAdrenalineGaugeAsync(_mapWindow);
     }
 
     private async Task MonitorAdrenalineGaugeAsync(WindowCandidate mapWindow)
