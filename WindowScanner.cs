@@ -208,6 +208,85 @@ public static class WindowScanner
         return best;
     }
 
+    public static async Task<bool> RestoreWindowPositionAfterStartupAsync(
+        IntPtr hWnd,
+        int expectedProcessId,
+        long expectedProcessStartTimeUtcTicks,
+        int x,
+        int y,
+        int width,
+        int height,
+        int initialShowCommand = SW_SHOWNORMAL)
+    {
+        if (!IsExpectedSeafightWindow(hWnd, expectedProcessId, expectedProcessStartTimeUtcTicks))
+            return false;
+
+        int targetWidth = Math.Max(300, width);
+        int targetHeight = Math.Max(300, height);
+
+        // Seafight peut appliquer son plein écran / sa taille de démarrage quelques
+        // centaines de ms après la création de la fenêtre. On attend donc que son
+        // initialisation soit terminée puis on réapplique la position plusieurs fois.
+        // La dernière application est volontairement faite après un délai supplémentaire.
+        for (int attempt = 0; attempt < 5; attempt++)
+        {
+            await Task.Delay(attempt == 0 ? 1800 : 700);
+
+            if (!IsExpectedSeafightWindow(hWnd, expectedProcessId, expectedProcessStartTimeUtcTicks))
+                return false;
+
+            // Pour la disposition habituelle de Casualidad, la carte doit rester
+            // une fenêtre normale à gauche. On ne remet en plein écran que si la
+            // fenêtre était réellement maximisée avant le crash.
+            ShowWindow(hWnd, initialShowCommand == SW_MAXIMIZE ? SW_SHOWNORMAL : SW_SHOWNORMAL);
+
+            if (!SetWindowPos(
+                    hWnd,
+                    IntPtr.Zero,
+                    x,
+                    y,
+                    targetWidth,
+                    targetHeight,
+                    SWP_NOZORDER | SWP_NOACTIVATE))
+                continue;
+
+            if (initialShowCommand == SW_MAXIMIZE)
+            {
+                ShowWindow(hWnd, SW_MAXIMIZE);
+                return true;
+            }
+
+            if (GetWindowRect(hWnd, out RECT restored))
+            {
+                int restoredWidth = restored.Right - restored.Left;
+                int restoredHeight = restored.Bottom - restored.Top;
+
+                if (restored.Left == x &&
+                    restored.Top == y &&
+                    restoredWidth == targetWidth &&
+                    restoredHeight == targetHeight)
+                {
+                    // Laisse à Seafight un court instant pour appliquer ses propres
+                    // paramètres, puis vérifie une dernière fois que la fenêtre n'a
+                    // pas été remise en plein écran.
+                    await Task.Delay(350);
+
+                    if (!GetWindowRect(hWnd, out RECT finalRect))
+                        return false;
+
+                    if (finalRect.Left == x &&
+                        finalRect.Top == y &&
+                        finalRect.Right - finalRect.Left == targetWidth &&
+                        finalRect.Bottom - finalRect.Top == targetHeight)
+                        return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // Compatibilité avec les appels existants.
     public static bool TryRestoreWindowPosition(
         IntPtr hWnd,
         int expectedProcessId,
@@ -221,37 +300,16 @@ public static class WindowScanner
         if (!IsExpectedSeafightWindow(hWnd, expectedProcessId, expectedProcessStartTimeUtcTicks))
             return false;
 
-        // Après un crash, Seafight peut recréer la fenêtre avec une taille différente.
-        // On remet d'abord la fenêtre en mode normal, puis on restaure EXACTEMENT
-        // la position et la taille qu'elle avait avant le crash.
         ShowWindow(hWnd, SW_SHOWNORMAL);
 
-        if (!SetWindowPos(
-                hWnd,
-                IntPtr.Zero,
-                x,
-                y,
-                Math.Max(300, width),
-                Math.Max(300, height),
-                SWP_NOZORDER | SWP_NOACTIVATE))
-            return false;
-
-        if (initialShowCommand == SW_MAXIMIZE)
-        {
-            ShowWindow(hWnd, SW_MAXIMIZE);
-            return true;
-        }
-
-        if (!GetWindowRect(hWnd, out RECT restored))
-            return false;
-
-        int restoredWidth = restored.Right - restored.Left;
-        int restoredHeight = restored.Bottom - restored.Top;
-
-        return restored.Left == x &&
-               restored.Top == y &&
-               restoredWidth == Math.Max(300, width) &&
-               restoredHeight == Math.Max(300, height);
+        return SetWindowPos(
+            hWnd,
+            IntPtr.Zero,
+            x,
+            y,
+            Math.Max(300, width),
+            Math.Max(300, height),
+            SWP_NOZORDER | SWP_NOACTIVATE);
     }
 
     public static async Task<bool> ClickWindowRelativeAsync(
