@@ -52,7 +52,7 @@
  </Window.Resources>
  <Grid Margin="0">
   <Grid.RowDefinitions>
-   <RowDefinition Height="34"/>
+   <RowDefinition Height="30"/>
    <RowDefinition Height="*"/>
   </Grid.RowDefinitions>
 
@@ -92,9 +92,9 @@
   <DockPanel LastChildFill="True">
    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
     <TextBlock Text="Opacité barre" Foreground="#8F9BAD" VerticalAlignment="Center" Margin="0,10,6,0" FontSize="11"/>
-    <Slider x:Name="OverlayOpacitySlider" Minimum="20" Maximum="100" Value="100"
+    <Slider x:Name="OverlayOpacitySlider" Minimum="1" Maximum="100" Value="100"
             Width="90" Height="26" VerticalAlignment="Center" Margin="0,7,12,0"
-            ToolTip="Règle l'opacité de la barre flottante"
+            ToolTip="Règle l'opacité de la barre flottante, jusqu’à presque la rendre invisible"
             ValueChanged="OverlayOpacitySlider_ValueChanged"/>
     <TextBlock x:Name="OverlayOpacityValueText" Text="100 %" Foreground="#C1CAD8"
                VerticalAlignment="Center" Margin="0,10,12,0" FontSize="11"/>
