@@ -22,6 +22,10 @@ public sealed class AdrenalineGaugeService
     private const double RegionWidth = 0.085;
     private const double RegionHeight = 0.10;
 
+    // Center of the right-hand adrenaline button, relative to the map window.
+    private const double ActivationX = 0.695;
+    private const double ActivationY = 0.845;
+
     private readonly OcrEngine? _ocrEngine;
     private int _lastPercentage = -1;
     private bool _readyRaised;
@@ -90,10 +94,20 @@ public sealed class AdrenalineGaugeService
         return percentage;
     }
 
-    public bool ConsumeReached100()
+    public bool IsReadyToActivate => _lastPercentage >= 100 && !_readyRaised;
+
+    public bool TryActivate(IntPtr mapHandle)
     {
-        if (_lastPercentage < 100 || _readyRaised)
+        if (!IsReadyToActivate || !GetWindowRectangle(mapHandle, out Rectangle window))
             return false;
+
+        int x = Math.Clamp((int)Math.Round(window.Width * ActivationX), 0, window.Width - 1);
+        int y = Math.Clamp((int)Math.Round(window.Height * ActivationY), 0, window.Height - 1);
+        IntPtr lParam = (IntPtr)((y << 16) | (x & 0xFFFF));
+
+        PostMessage(mapHandle, WM_MOUSEMOVE, IntPtr.Zero, lParam);
+        PostMessage(mapHandle, WM_LBUTTONDOWN, (IntPtr)MK_LBUTTON, lParam);
+        PostMessage(mapHandle, WM_LBUTTONUP, IntPtr.Zero, lParam);
 
         _readyRaised = true;
         return true;
@@ -171,6 +185,14 @@ public sealed class AdrenalineGaugeService
         public readonly int Bottom;
     }
 
+    private const uint WM_MOUSEMOVE = 0x0200;
+    private const uint WM_LBUTTONDOWN = 0x0201;
+    private const uint WM_LBUTTONUP = 0x0202;
+    private const int MK_LBUTTON = 0x0001;
+
     [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
     private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
 }
