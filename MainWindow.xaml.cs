@@ -557,10 +557,23 @@ public partial class MainWindow : Window
         }
     }
 
-    private Task AdrenalineReached100Async()
+    private async Task AdrenalineReached100Async()
     {
         AddLog("POUSSÉE D'ADRÉNALINE = 100 % : déclenchement automatique détecté.");
-        return Task.CompletedTask;
+
+        if (_mapWindow is null)
+            return;
+
+        bool clicked = WindowScanner.TryClickClientPoint(
+            _mapWindow.Handle,
+            0.70,
+            0.86);
+
+        AddLog(clicked
+            ? "Bouton Poussée d'adrénaline cliqué automatiquement."
+            : "Impossible de cliquer automatiquement sur Poussée d'adrénaline.");
+
+        await Task.CompletedTask;
     }
 
     private async Task RecoverMapAsync()
