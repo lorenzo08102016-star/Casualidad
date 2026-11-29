@@ -17,10 +17,10 @@ public sealed class AdrenalineGaugeService
     // small pair of gauges near the bottom-center of the Seafight map.
     // We intentionally keep the capture box to the RIGHT of the neighbouring
     // 100% gauge so that only this gauge is OCR-scanned.
-    private const double RegionLeft = 0.68;
-    private const double RegionTop = 0.87;
-    private const double RegionWidth = 0.10;
-    private const double RegionHeight = 0.11;
+    private const double RegionLeft = 0.335;
+    private const double RegionTop = 0.78;
+    private const double RegionWidth = 0.075;
+    private const double RegionHeight = 0.12;
 
     private readonly OcrEngine? _ocrEngine;
     private int _lastPercentage = -1;
