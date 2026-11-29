@@ -887,8 +887,11 @@ public partial class MainWindow : Window
 
     private void AddLog(string message)
     {
-        WatchdogLogList.Items.Insert(0, $"[{DateTime.Now:HH:mm:ss}] {message}");
+        string timestamp = DateTime.Now.ToString("HH:mm:ss");
+        WatchdogLogList.Items.Insert(0, $"[{timestamp}] {message}");
         while (WatchdogLogList.Items.Count > 100)
             WatchdogLogList.Items.RemoveAt(WatchdogLogList.Items.Count - 1);
+
+        AppLog.Write(message);
     }
 }
