@@ -670,7 +670,10 @@ public partial class MainWindow : Window
             // Restore the exact initial position AND size captured before recovery.
             // This keeps the map on the left and the protected Jouer page on the right,
             // exactly as they were before the crash.
-            bool mapPositionRestored = WindowScanner.TryRestoreWindowPosition(
+            // Seafight peut remettre la carte en plein écran juste après son
+            // lancement. On attend donc sa fin d'initialisation et on réapplique
+            // la disposition originale plusieurs fois si nécessaire.
+            bool mapPositionRestored = await WindowScanner.RestoreWindowPositionAfterStartupAsync(
                 replacement.Handle,
                 replacement.ProcessId,
                 replacement.ProcessStartTimeUtcTicks,
