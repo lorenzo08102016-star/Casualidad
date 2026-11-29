@@ -387,16 +387,9 @@ public partial class MainWindow : Window
 
     private void StartWatchButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_mapWindow is null || _playWindow is null)
+        if (_mapWindow is null)
         {
-            MessageBox.Show("Sélectionne d'abord la fenêtre de la carte et la page avec le bouton Jouer.",
-                "Casualidad", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        if (_mapWindow.Handle == _playWindow.Handle || _mapWindow.ProcessId == _playWindow.ProcessId)
-        {
-            MessageBox.Show("La carte et la page Jouer doivent être deux fenêtres et deux processus différents.",
+            MessageBox.Show("Sélectionne d'abord la fenêtre de la carte.",
                 "Casualidad", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -417,13 +410,13 @@ public partial class MainWindow : Window
         MapWindowComboBox.IsEnabled = false;
         PlayWindowComboBox.IsEnabled = false;
 
-        WatchdogStatusText.Text = "Surveillance active : contrôle de la carte toutes les 2 secondes. Jauge adrénaline : actualisation chaque seconde.";
+        WatchdogStatusText.Text = "Surveillance active : contrôle de la carte toutes les 2 secondes. En cas de freeze, fermeture complète puis redémarrage automatique via Anker.";
         AdrenalineStatusText.Text = _adrenalineGauge.IsAvailable
             ? "Surveillance de Poussée d'adrénaline active : déclenchement préparé à 100 %."
             : "OCR Windows indisponible : la jauge d'adrénaline ne peut pas être lue.";
         WatchdogDetailText.Text = AutoRecoveryCheckBox.IsChecked == true
-            ? "Après trois contrôles bloqués, Casualidad fermera uniquement le processus de la carte, cliquera sur Jouer dans la page protégée et attendra le retour du jeu."
-            : "Détection uniquement. Aucune fenêtre ne sera fermée tant que la récupération automatique est désactivée.";
+            ? "Après trois contrôles bloqués, Casualidad fermera toute la session Seafight, relancera Anker et tentera la connexion automatique."
+            : "Détection uniquement. Aucune fermeture ni reconnexion automatique tant que la récupération automatique est désactivée.";
         AddLog($"Surveillance active. Carte : {_mapWindow.Title} (PID {_mapWindow.ProcessId}).");
         AddLog($"Page protégée : {_playWindow.Title} (PID {_playWindow.ProcessId}).");
         AddLog(AutoRecoveryCheckBox.IsChecked == true
