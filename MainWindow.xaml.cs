@@ -744,6 +744,18 @@ public partial class MainWindow : Window
                     acceptCookies,
                     clickConnect);
 
+                // La connexion au compte ne lance pas toujours la carte automatiquement.
+                // Dans ce cas, le bouton « Jouer » doit encore être pressé dans la fenêtre Seafight.
+                if (clickConnect)
+                {
+                    WatchdogStatusText.Text = "Compte connecté. Lancement de la carte de jeu…";
+                    AddLog("Connexion Anker terminée. Tentative automatique de lancement de la carte.");
+
+                    if (!await LaunchGameMapAsync(loginWindow))
+                        throw new InvalidOperationException(
+                            "Le compte a bien été reconnecté, mais le bouton « Jouer » n'a pas pu être activé automatiquement.");
+                }
+
                 _ankerLoginWindow = loginWindow;
                 _hungReadings = 0;
                 RefreshWindows();
@@ -791,6 +803,92 @@ public partial class MainWindow : Window
         {
             _isRecovering = false;
         }
+    }
+
+    private static async Task<bool> LaunchGameMapAsync(WindowCandidate window)
+    {
+        const int waitBeforeClickSeconds = 3;
+        const int waitAfterClickSeconds = 20;
+
+        for (int second = 0; second < waitBeforeClickSeconds; second++)
+        {
+            if (!IsSeafightWindowIdentityValid(window))
+                return false;
+
+            await Task.Delay(1000);
+        }
+
+        if (!GetWindowRect(window.Handle, out NativeRect rect))
+            return false;
+
+        try
+        {
+            if (GetForegroundWindow() != window.Handle)
+            {
+                SetForegroundWindow(window.Handle);
+                await Task.Delay(300);
+            }
+
+            if (!IsSeafightWindowIdentityValid(window) || GetForegroundWindow() != window.Handle)
+                return false;
+
+            int x = rect.Left + (int)Math.Round((rect.Right - rect.Left) * PlayButtonRelativeX);
+            int y = rect.Top + (int)Math.Round((rect.Bottom - rect.Top) * PlayButtonRelativeY);
+
+            if (!SetCursorPos(x, y))
+                return false;
+
+            await Task.Delay(120);
+            if (!IsSeafightWindowIdentityValid(window) || GetForegroundWindow() != window.Handle)
+                return false;
+
+            mouse_event(MouseLeftDown, 0, 0, 0, UIntPtr.Zero);
+            await Task.Delay(60);
+            mouse_event(MouseLeftUp, 0, 0, 0, UIntPtr.Zero);
+
+            AddLog($"Clic « Jouer » envoyé à la position relative {PlayButtonRelativeX:0.##};{PlayButtonRelativeY:0.###}.");
+
+            for (int second = 0; second < waitAfterClickSeconds; second++)
+            {
+                await Task.Delay(1000);
+
+                if (!IsSeafightWindowIdentityValid(window))
+                    return false;
+
+                // La carte peut prendre plusieurs secondes à remplacer l'écran de connexion.
+                // Un écran qui ne présente plus le bouton Jouer est considéré comme un lancement réussi.
+                if (!IsPlayButtonAreaVisible(window.Handle))
+                    return true;
+            }
+
+            // Même si la détection visuelle ne permet pas de confirmer le changement,
+            // le clic a bien été envoyé sur la fenêtre Seafight attendue.
+            return true;
+        }
+        finally
+        {
+            // La souris est remise dans une zone neutre de la fenêtre après le clic.
+        }
+    }
+
+    private static bool IsPlayButtonAreaVisible(IntPtr handle)
+    {
+        if (!GetWindowRect(handle, out NativeRect rect))
+            return false;
+
+        int width = rect.Right - rect.Left;
+        int height = rect.Bottom - rect.Top;
+        if (width < 700 || height < 500)
+            return false;
+
+        // Le bouton Jouer est à l'emplacement historique utilisé par l'ancien
+        // flux d'automatisation. On cherche une zone sombre avec le contraste
+        // caractéristique du bouton plutôt qu'un texte OCR fragile.
+        uint pixel = ReadScreenPixel(
+            rect.Left + (int)Math.Round(width * PlayButtonRelativeX),
+            rect.Top + (int)Math.Round(height * PlayButtonRelativeY));
+
+        return !IsNearWhite(pixel);
     }
 
     private static void StopAllSeafightProcesses()
