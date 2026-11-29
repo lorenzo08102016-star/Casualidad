@@ -141,3 +141,28 @@ details p { color: #9eabb9; font-size: 12px; line-height: 1.8; margin: 13px 35px
 .status-card p { color: #9eabb9; font-size: 12px; line-height: 1.8; margin: 0; }
 @media (max-width: 900px) { .status-panel { gap: 35px; } }
 @media (max-width: 700px) { .status-section { padding: 62px 0; } .status-panel { grid-template-columns: 1fr; gap: 35px; } }
+
+
+.updates-section { padding: 110px 0; background: rgba(255,255,255,.012); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.release-status { margin-top: 38px; color: #8290a0; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.release-list { display: grid; gap: 14px; margin-top: 18px; }
+.release-card { display: grid; grid-template-columns: 1fr auto; gap: 28px; align-items: center; padding: 24px; background: linear-gradient(150deg, rgba(24,36,51,.88), rgba(14,21,31,.92)); border: 1px solid var(--line); border-radius: 7px; }
+.release-card.release-latest { border-color: rgba(196,154,91,.42); box-shadow: 0 20px 55px rgba(0,0,0,.16); }
+.release-version { display: flex; align-items: center; gap: 13px; }
+.release-mark { display: grid; place-items: center; width: 42px; height: 42px; flex: 0 0 42px; border: 1px solid rgba(196,154,91,.42); color: var(--gold-light); font: 700 11px var(--display); letter-spacing: .08em; }
+.release-tag { display: inline-block; color: #f1e6d3; font: 600 19px var(--display); letter-spacing: -.02em; }
+.release-current { display: inline-block; margin-left: 9px; padding: 4px 7px; border: 1px solid rgba(97,201,183,.28); border-radius: 3px; color: var(--teal); font-size: 8px; font-weight: 700; letter-spacing: .12em; vertical-align: 3px; }
+.release-date { display: block; margin-top: 4px; color: #778494; font-size: 10px; }
+.release-notes { margin-top: 15px; color: #9eabb9; font-size: 12px; line-height: 1.75; max-width: 760px; }
+.release-actions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-width: 190px; }
+.release-actions .button { min-height: 42px; }
+.release-github { color: #8f9baa; text-align: center; font-size: 10px; }
+.release-github:hover { color: var(--gold-light); }
+.release-error { padding: 20px; border: 1px solid rgba(196,154,91,.25); border-radius: 6px; color: #9eabb9; background: rgba(196,154,91,.04); }
+
+
+@media (max-width: 700px) {
+  .updates-section { padding: 75px 0; }
+  .release-card { grid-template-columns: 1fr; gap: 18px; padding: 19px; }
+  .release-actions { min-width: 0; }
+}
