@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private bool _isRecovering;
     private bool _isLaunchingAnker;
     private WindowCandidate? _ankerLoginWindow;
+    private double _expandedOverlayWidth = 650;
     private double _expandedOverlayHeight = 520;
     private bool _overlayCollapsed;
 
@@ -105,18 +106,34 @@ public partial class MainWindow : Window
     {
         if (!_overlayCollapsed)
         {
-            _expandedOverlayHeight = Math.Max(180, ActualHeight);
+            // Barre compacte : même ordre de grandeur que la barre Anker de référence.
+            _expandedOverlayWidth = Math.Max(420, ActualWidth);
+            _expandedOverlayHeight = Math.Max(300, ActualHeight);
+
             MainContentGrid.Visibility = Visibility.Collapsed;
+            Width = 185;
+            MinWidth = 185;
             MinHeight = 30;
             Height = 30;
+
+            // En mode compact, on garde uniquement le nom de l'application.
+            OverlaySubtitleText.Visibility = Visibility.Collapsed;
+            MinimizeOverlayButton.Visibility = Visibility.Collapsed;
             CollapseOverlayButton.Content = "▲";
+
             _overlayCollapsed = true;
             return;
         }
 
+        // Retour à la taille de l'application telle qu'elle était avant le repli.
         MainContentGrid.Visibility = Visibility.Visible;
+        OverlaySubtitleText.Visibility = Visibility.Visible;
+        MinimizeOverlayButton.Visibility = Visibility.Visible;
+
+        MinWidth = 420;
         MinHeight = 100;
-        Height = Math.Max(300, _expandedOverlayHeight);
+        Width = Math.Max(650, _expandedOverlayWidth);
+        Height = Math.Max(520, _expandedOverlayHeight);
         CollapseOverlayButton.Content = "▼";
         _overlayCollapsed = false;
     }
