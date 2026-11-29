@@ -18,14 +18,17 @@ public sealed class AdrenalineGaugeService
     // small pair of gauges near the bottom-center of the Seafight map.
     // We intentionally keep the capture box to the RIGHT of the neighbouring
     // 100% gauge so that only this gauge is OCR-scanned.
-    private const double RegionLeft = 0.655;
-    private const double RegionTop = 0.815;
-    private const double RegionWidth = 0.085;
-    private const double RegionHeight = 0.095;
+    // Coordinates calibrated against the user's Seafight screenshot (full game window).
+    // The adrenaline gauge is the RIGHT tile of the two small gauges near the bottom.
+    private const double RegionLeft = 0.625;
+    private const double RegionTop = 0.80;
+    private const double RegionWidth = 0.060;
+    private const double RegionHeight = 0.090;
 
-    // Center of the right-hand adrenaline button, relative to the map window.
-    private const double ActivationX = 0.70;
-    private const double ActivationY = 0.86;
+    // Center of the 100% adrenaline tile, relative to the Seafight window.
+    // MainWindow uses these with the same foreground + physical-click routine as "Jouer".
+    public const double ActivationX = 0.637;
+    public const double ActivationY = 0.850;
 
     private readonly OcrEngine? _ocrEngine;
     private int _lastPercentage = -1;
