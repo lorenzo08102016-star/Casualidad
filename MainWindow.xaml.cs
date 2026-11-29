@@ -564,16 +564,16 @@ public partial class MainWindow : Window
         if (_mapWindow is null)
             return;
 
-        bool clicked = WindowScanner.TryClickClientPoint(
+        bool clicked = await WindowScanner.ClickWindowRelativeAsync(
             _mapWindow.Handle,
+            _mapWindow.ProcessId,
+            _mapWindow.ProcessStartTimeUtcTicks,
             0.70,
             0.86);
 
         AddLog(clicked
             ? "Bouton Poussée d'adrénaline cliqué automatiquement."
             : "Impossible de cliquer automatiquement sur Poussée d'adrénaline.");
-
-        await Task.CompletedTask;
     }
 
     private async Task RecoverMapAsync()
