@@ -17,6 +17,8 @@ public partial class MainWindow : Window
 
     private readonly UpdateService _updates = new();
     private readonly DispatcherTimer _watchTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly AdrenalineGaugeService _adrenalineGauge = new();
+    private bool _adrenalineReadInProgress;
     private WindowCandidate? _mapWindow;
     private WindowCandidate? _playWindow;
     private int _hungReadings;
@@ -416,6 +418,9 @@ public partial class MainWindow : Window
         PlayWindowComboBox.IsEnabled = false;
 
         WatchdogStatusText.Text = "Surveillance active : contrôle de la carte toutes les 2 secondes.";
+        AdrenalineStatusText.Text = _adrenalineGauge.IsAvailable
+            ? "Surveillance de Poussée d'adrénaline active : déclenchement préparé à 100 %."
+            : "OCR Windows indisponible : la jauge d'adrénaline ne peut pas être lue.";
         WatchdogDetailText.Text = AutoRecoveryCheckBox.IsChecked == true
             ? "Après trois contrôles bloqués, Casualidad fermera uniquement le processus de la carte, cliquera sur Jouer dans la page protégée et attendra le retour du jeu."
             : "Détection uniquement. Aucune fenêtre ne sera fermée tant que la récupération automatique est désactivée.";
@@ -447,6 +452,7 @@ public partial class MainWindow : Window
         MapWindowComboBox.IsEnabled = true;
         PlayWindowComboBox.IsEnabled = true;
         WatchdogStatusText.Text = reason;
+        AdrenalineStatusText.Text = "Surveillance de Poussée d'adrénaline inactive.";
         AddLog(reason);
     }
 
@@ -492,6 +498,11 @@ public partial class MainWindow : Window
             WatchdogStatusText.Text = "Surveillance active : la carte répond normalement.";
         }
 
+        if (!_adrenalineReadInProgress && _adrenalineGauge.IsAvailable)
+        {
+            _ = MonitorAdrenalineGaugeAsync(_mapWindow);
+        }
+
         if (_hungReadings >= 3)
         {
             if (AutoRecoveryCheckBox.IsChecked == true)
@@ -506,6 +517,42 @@ public partial class MainWindow : Window
                     "Casualidad - Blocage détecté", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
+    }
+
+    private async Task MonitorAdrenalineGaugeAsync(WindowCandidate mapWindow)
+    {
+        _adrenalineReadInProgress = true;
+
+        try
+        {
+            int? percentage = await _adrenalineGauge.ReadPercentageAsync(mapWindow.Handle);
+            if (!percentage.HasValue)
+                return;
+
+            AdrenalinePercentageText.Text = $"{percentage.Value} %";
+            AdrenalineStatusText.Text = percentage.Value >= 100
+                ? "Poussée d'adrénaline à 100 % : fonction prête à être déclenchée."
+                : $"Poussée d'adrénaline détectée à {percentage.Value} %.";
+
+            if (_adrenalineGauge.ConsumeReached100())
+            {
+                await AdrenalineReached100Async();
+            }
+        }
+        catch
+        {
+            // OCR/capture failure must never interrupt the Seafight watchdog.
+        }
+        finally
+        {
+            _adrenalineReadInProgress = false;
+        }
+    }
+
+    private Task AdrenalineReached100Async()
+    {
+        AddLog("POUSSÉE D'ADRÉNALINE = 100 % : déclenchement automatique détecté.");
+        return Task.CompletedTask;
     }
 
     private async Task RecoverMapAsync()
