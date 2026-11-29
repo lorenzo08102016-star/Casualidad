@@ -26,6 +26,7 @@
     </a>
     <nav class="desktop-nav" aria-label="Navigation principale">
       <a href="#fonctionnalites">Fonctionnalités</a>
+      <a href="#mises-a-jour">Mises à jour</a>
       <a href="#etat">État du projet</a>
       <a href="#faq">FAQ</a>
     </nav>
@@ -39,7 +40,7 @@
         <h1>La veille de ton navire.<br><em>Sans quitter la barre.</em></h1>
         <p class="hero-lead">Casualidad est un assistant Windows indépendant conçu pour surveiller Seafight, repérer certains blocages et faciliter la reprise de ta session.</p>
         <div class="hero-actions">
-          <a class="button button-primary" href="#etat">Suivre le développement <span>↓</span></a>
+          <a class="button button-primary" href="#mises-a-jour">Voir les versions <span>↓</span></a>
         </div>
         <div class="hero-meta">
           <span><i class="mini-check">✓</i> Conçu pour Windows</span>
@@ -102,21 +103,34 @@
       <p class="beta-note"><span>NOTE PROJET</span> Les fonctions présentées correspondent aux objectifs du logiciel et peuvent évoluer pendant le développement et les tests.</p>
     </section>
 
+    <section id="mises-a-jour" class="updates-section">
+      <div class="section-wrap">
+        <div class="section-heading">
+          <div class="eyebrow"><span class="pulse"></span> HISTORIQUE DES VERSIONS</div>
+          <h2>Toutes les versions.<br><em>Choisis celle qu'il te faut.</em></h2>
+          <p>Chaque version officielle publiée est conservée ici. Tu peux télécharger une ancienne version pour revenir à un état précédent de Casualidad.</p>
+        </div>
+
+        <div id="release-status" class="release-status" role="status">Chargement des versions…</div>
+        <div id="release-list" class="release-list" aria-live="polite"></div>
+      </div>
+    </section>
+
     <section id="etat" class="status-section">
       <div class="status-panel section-wrap">
         <div class="status-copy">
           <div class="eyebrow"><span class="pulse"></span> ÉTAT DU PROJET</div>
-          <h2>La première version se prépare.<br><em>Pas de téléchargement pour le moment.</em></h2>
-          <p>Casualidad est toujours en développement. Nous préférons finaliser les fonctions et vérifier leur stabilité avant de proposer le logiciel au public.</p>
+          <h2>Le développement continue.<br><em>Les versions officielles restent disponibles.</em></h2>
+          <p>Les versions publiées sont conservées dans l'historique ci-dessus. Une ancienne version peut être téléchargée à tout moment si tu dois revenir à un état précédent.</p>
         </div>
         <div class="status-card">
           <div class="status-card-top">
             <span class="status-mark">CS</span>
             <span class="status-badge"><i></i> EN DÉVELOPPEMENT</span>
           </div>
-          <span class="status-card-label">PROCHAINE PRIORITÉ</span>
-          <h3>Finalisation et tests</h3>
-          <p>La première version sera annoncée ici lorsqu'elle sera prête à être mise à disposition.</p>
+          <span class="status-card-label">HISTORIQUE</span>
+          <h3>Versions archivées</h3>
+          <p>Les anciennes versions officielles restent accessibles depuis l'onglet « Mises à jour ».</p>
         </div>
       </div>
     </section>
@@ -150,7 +164,7 @@
       <div class="closing-line"></div>
       <div class="eyebrow">CASUALIDAD SOFTWARE</div>
       <h2>La suite de l'aventure<br><em>s'écrit maintenant.</em></h2>
-      <a class="button button-primary" href="#etat">Suivre le développement <span>↓</span></a>
+      <a class="button button-primary" href="#mises-a-jour">Voir les versions <span>↓</span></a>
     </section>
   </main>
 
@@ -158,5 +172,80 @@
     <a class="brand footer-brand" href="#accueil"><span class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 5 52 15v17c0 13-8 22-20 27C20 54 12 45 12 32V15L32 5Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 38 44 18M20 18l24 20M32 15v34" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="m25 28 7-7 7 7-7 7-7-7Z" fill="currentColor"/></svg></span><span class="brand-copy"><strong>CASUALIDAD</strong><small>SOFTWARE</small></span></a>
     <p>Projet indépendant · En développement · © 2026 Casualidad Software</p>
   </footer>
+  <script>
+    const RELEASES_API = 'https://api.github.com/repos/lorenzo08102016-star/Casualidad/releases?per_page=100';
+
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, char => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;'
+      }[char]));
+    }
+
+    function formatDate(value) {
+      return new Intl.DateTimeFormat('fr-FR', {
+        day: '2-digit', month: 'long', year: 'numeric'
+      }).format(new Date(value));
+    }
+
+    async function loadReleases() {
+      const status = document.getElementById('release-status');
+      const list = document.getElementById('release-list');
+
+      try {
+        const response = await fetch(RELEASES_API, {
+          headers: { 'Accept': 'application/vnd.github+json' }
+        });
+
+        if (!response.ok) throw new Error('GitHub a répondu avec le code ' + response.status);
+
+        const releases = (await response.json())
+          .filter(release => !release.draft)
+          .sort((a, b) => new Date(b.published_at || b.created_at) - new Date(a.published_at || a.created_at));
+
+        if (!releases.length) {
+          status.textContent = 'Aucune version officielle publiée pour le moment.';
+          list.innerHTML = '';
+          return;
+        }
+
+        status.textContent = releases.length + ' version' + (releases.length > 1 ? 's' : '') + ' officielle' + (releases.length > 1 ? 's' : '') + ' archivée' + (releases.length > 1 ? 's' : '') + '.';
+
+        list.innerHTML = releases.map((release, index) => {
+          const packageAsset = release.assets.find(asset => asset.name === 'Casualidad-win-x64.zip');
+          const installerAsset = release.assets.find(asset => asset.name === 'Casualidad-Installer-win-x64.zip');
+          const version = escapeHtml(release.tag_name || release.name || 'Version inconnue');
+          const notes = escapeHtml((release.body || 'Version officielle de Casualidad.').trim())
+            .replace(/\r?\n/g, '<br>');
+          const current = index === 0 ? '<span class="release-current">DERNIÈRE VERSION</span>' : '';
+
+          return `
+            <article class="release-card ${index === 0 ? 'release-latest' : ''}">
+              <div class="release-main">
+                <div class="release-version">
+                  <span class="release-mark">CS</span>
+                  <div>
+                    <span class="release-tag">${version}</span>
+                    ${current}
+                    <span class="release-date">Publiée le ${formatDate(release.published_at || release.created_at)}</span>
+                  </div>
+                </div>
+                <div class="release-notes">${notes}</div>
+              </div>
+              <div class="release-actions">
+                ${packageAsset ? `<a class="button button-primary" href="${escapeHtml(packageAsset.browser_download_url)}">Installer cette version ↩</a>` : ''}
+                ${installerAsset ? `<a class="button button-quiet" href="${escapeHtml(installerAsset.browser_download_url)}">Installation complète</a>` : ''}
+                <a class="release-github" href="${escapeHtml(release.html_url)}" target="_blank" rel="noopener">Détails de la release ↗</a>
+              </div>
+            </article>
+          `;
+        }).join('');
+      } catch (error) {
+        status.textContent = 'Impossible de charger l’historique automatiquement.';
+        list.innerHTML = '<div class="release-error">Les versions restent disponibles sur GitHub. Réessaie dans quelques instants.</div>';
+      }
+    }
+
+    loadReleases();
+  </script>
 </body>
 </html>
