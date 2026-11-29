@@ -701,7 +701,6 @@ public partial class MainWindow : Window
 
             _hungReadings = 0;
             _watchTimer.Start();
-            _adrenalineTimer.Start();
             StartWatchButton.IsEnabled = false;
             StopWatchButton.IsEnabled = true;
             RefreshWindowsButton.IsEnabled = false;
