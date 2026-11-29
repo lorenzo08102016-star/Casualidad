@@ -663,8 +663,8 @@ public partial class MainWindow : Window
             _mapWindow.Handle,
             _mapWindow.ProcessId,
             _mapWindow.ProcessStartTimeUtcTicks,
-            0.70,
-            0.86);
+            AdrenalineGaugeService.ActivationX,
+            AdrenalineGaugeService.ActivationY);
 
         AddLog(clicked
             ? "Bouton Poussée d'adrénaline cliqué automatiquement."
