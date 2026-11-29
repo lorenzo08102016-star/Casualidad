@@ -17,10 +17,10 @@ public sealed class AdrenalineGaugeService
     // small pair of gauges near the bottom-center of the Seafight map.
     // We intentionally keep the capture box to the RIGHT of the neighbouring
     // 100% gauge so that only this gauge is OCR-scanned.
-    private const double RegionLeft = 0.645;
-    private const double RegionTop = 0.82;
-    private const double RegionWidth = 0.085;
-    private const double RegionHeight = 0.10;
+    private const double RegionLeft = 0.680;
+    private const double RegionTop = 0.835;
+    private const double RegionWidth = 0.045;
+    private const double RegionHeight = 0.065;
 
     // Center of the right-hand adrenaline button, relative to the map window.
     private const double ActivationX = 0.695;
