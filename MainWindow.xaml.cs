@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -27,10 +28,13 @@ public partial class MainWindow : Window
     private bool _isRecovering;
     private bool _isLaunchingAnker;
     private WindowCandidate? _ankerLoginWindow;
+    private double _expandedOverlayHeight = 520;
+    private bool _overlayCollapsed;
 
     public MainWindow()
     {
         InitializeComponent();
+        Topmost = true;
         VersionText.Text = $"Version : {_updates.CurrentVersion}";
         _watchTimer.Tick += WatchTimer_Tick;
         UpdateStatusText.Text = "Prêt.";
@@ -43,6 +47,82 @@ public partial class MainWindow : Window
     {
         RefreshWindows();
         await CheckForUpdatesAsync(showUpToDateMessage: false);
+    }
+
+    private void OverlayTitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source &&
+            FindVisualParent<Button>(source) is not null)
+            return;
+
+        if (e.ClickCount == 2)
+        {
+            ToggleOverlayCollapse();
+            return;
+        }
+
+        if (e.LeftButton == MouseButtonState.Pressed)
+        {
+            try
+            {
+                DragMove();
+            }
+            catch (InvalidOperationException)
+            {
+                // La fenêtre peut avoir changé d'état pendant le déplacement.
+            }
+        }
+    }
+
+    private void MinimizeOverlayButton_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void CollapseOverlayButton_Click(object sender, RoutedEventArgs e)
+    {
+        ToggleOverlayCollapse();
+    }
+
+    private void CloseOverlayButton_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
+    private void ToggleOverlayCollapse()
+    {
+        if (!_overlayCollapsed)
+        {
+            _expandedOverlayHeight = Math.Max(180, ActualHeight);
+            MainContentGrid.Visibility = Visibility.Collapsed;
+            MinHeight = 34;
+            Height = 34;
+            CollapseOverlayButton.Content = "▲";
+            _overlayCollapsed = true;
+            return;
+        }
+
+        MainContentGrid.Visibility = Visibility.Visible;
+        MinHeight = 100;
+        Height = Math.Max(300, _expandedOverlayHeight);
+        CollapseOverlayButton.Content = "▼";
+        _overlayCollapsed = false;
+    }
+
+    private static T? FindVisualParent<T>(DependencyObject? child)
+        where T : DependencyObject
+    {
+        DependencyObject? current = child;
+
+        while (current is not null)
+        {
+            if (current is T match)
+                return match;
+
+            current = System.Windows.Media.VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
     }
 
     private async void UpdateButton_Click(object sender, RoutedEventArgs e)
