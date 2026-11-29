@@ -183,7 +183,7 @@ public sealed class AdrenalineGaugeService
 
     private static IEnumerable<Bitmap> BuildOcrVariants(Bitmap source)
     {
-        Bitmap enlarged = new(source.Width * 4, source.Height * 4, PixelFormat.Format32bppArgb);
+        using Bitmap enlarged = new(source.Width * 4, source.Height * 4, PixelFormat.Format32bppArgb);
         using (Graphics g = Graphics.FromImage(enlarged))
         {
             g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
