@@ -3,7 +3,7 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
  xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
  Title="Casualidad" Icon="Assets/Casualidad.ico"
- Width="650" Height="520" MinWidth="420" MinHeight="34"
+ Width="650" Height="520" MinWidth="420" MinHeight="30"
  WindowStartupLocation="CenterScreen" Background="#0E1015"
  WindowStyle="None" ResizeMode="CanResize" Topmost="True"
  ShowInTaskbar="True" Loaded="Window_Loaded">
@@ -91,6 +91,13 @@
 
   <DockPanel LastChildFill="True">
    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top">
+    <TextBlock Text="Opacité barre" Foreground="#8F9BAD" VerticalAlignment="Center" Margin="0,10,6,0" FontSize="11"/>
+    <Slider x:Name="OverlayOpacitySlider" Minimum="20" Maximum="100" Value="100"
+            Width="90" Height="26" VerticalAlignment="Center" Margin="0,7,12,0"
+            ToolTip="Règle l'opacité de la barre flottante"
+            ValueChanged="OverlayOpacitySlider_ValueChanged"/>
+    <TextBlock x:Name="OverlayOpacityValueText" Text="100 %" Foreground="#C1CAD8"
+               VerticalAlignment="Center" Margin="0,10,12,0" FontSize="11"/>
     <TextBlock x:Name="VersionText" Foreground="#C1CAD8" VerticalAlignment="Center" Margin="0,10,12,0" FontSize="13"/>
     <Button x:Name="UpdateButton" Content="Rechercher une mise à jour" Margin="0" Click="UpdateButton_Click"/>
    </StackPanel>
