@@ -622,7 +622,7 @@ public partial class MainWindow : Window
                 if (string.IsNullOrWhiteSpace(accountName))
                     throw new InvalidOperationException("Le nom du compte Anker est vide. Indique le compte à connecter dans Casualidad.");
 
-                bool acceptCookies = AutoAcceptCookiesCheckBox.IsChecked == true;
+                bool acceptCookies = true; // En récupération automatique, toujours accepter les bandeaux de confidentialité.
                 bool clickConnect = AutoConnectAfterUnlockCheckBox.IsChecked == true;
 
                 WatchdogStatusText.Text = "Fenêtre Seafight détectée. Connexion automatique Anker…";
