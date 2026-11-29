@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -17,14 +18,14 @@ public sealed class AdrenalineGaugeService
     // small pair of gauges near the bottom-center of the Seafight map.
     // We intentionally keep the capture box to the RIGHT of the neighbouring
     // 100% gauge so that only this gauge is OCR-scanned.
-    private const double RegionLeft = 0.680;
-    private const double RegionTop = 0.835;
-    private const double RegionWidth = 0.045;
-    private const double RegionHeight = 0.065;
+    private const double RegionLeft = 0.655;
+    private const double RegionTop = 0.815;
+    private const double RegionWidth = 0.085;
+    private const double RegionHeight = 0.095;
 
     // Center of the right-hand adrenaline button, relative to the map window.
-    private const double ActivationX = 0.695;
-    private const double ActivationY = 0.845;
+    private const double ActivationX = 0.70;
+    private const double ActivationY = 0.86;
 
     private readonly OcrEngine? _ocrEngine;
     private int _lastPercentage = -1;
@@ -49,8 +50,8 @@ public sealed class AdrenalineGaugeService
 
         int left = window.Left + (int)Math.Round(window.Width * RegionLeft);
         int top = window.Top + (int)Math.Round(window.Height * RegionTop);
-        int width = Math.Max(40, (int)Math.Round(window.Width * RegionWidth));
-        int height = Math.Max(30, (int)Math.Round(window.Height * RegionHeight));
+        int width = Math.Max(70, (int)Math.Round(window.Width * RegionWidth));
+        int height = Math.Max(50, (int)Math.Round(window.Height * RegionHeight));
 
         // Stay inside the map window.
         width = Math.Min(width, window.Right - left);
@@ -64,24 +65,39 @@ public sealed class AdrenalineGaugeService
             graphics.CopyFromScreen(left, top, 0, 0, capture.Size, CopyPixelOperation.SourceCopy);
         }
 
-        byte[] png = EncodePng(capture);
-        using var stream = new InMemoryRandomAccessStream();
-        using var writer = new DataWriter(stream);
-
-        writer.WriteBytes(png);
-        await writer.StoreAsync();
-        await writer.FlushAsync();
-        stream.Seek(0);
-
         cancellationToken.ThrowIfCancellationRequested();
 
-        BitmapDecoder decoder = await BitmapDecoder.CreateAsync(stream);
-        using SoftwareBitmap bitmap = await decoder.GetSoftwareBitmapAsync(
-            BitmapPixelFormat.Bgra8,
-            BitmapAlphaMode.Premultiplied);
+        int? percentage = null;
 
-        OcrResult result = await _ocrEngine.RecognizeAsync(bitmap);
-        int? percentage = ParsePercentage(result.Text);
+        // The gauge text is tiny. Try several enlarged/contrasted versions
+        // instead of relying on one raw OCR pass.
+        foreach (Bitmap variant in BuildOcrVariants(capture))
+        {
+            using (variant)
+            {
+                byte[] png = EncodePng(variant);
+                using var stream = new InMemoryRandomAccessStream();
+                using var writer = new DataWriter(stream);
+
+                writer.WriteBytes(png);
+                await writer.StoreAsync();
+                await writer.FlushAsync();
+                stream.Seek(0);
+
+                BitmapDecoder decoder = await BitmapDecoder.CreateAsync(stream);
+                using SoftwareBitmap bitmap = await decoder.GetSoftwareBitmapAsync(
+                    BitmapPixelFormat.Bgra8,
+                    BitmapAlphaMode.Premultiplied);
+
+                OcrResult result = await _ocrEngine.RecognizeAsync(bitmap);
+                percentage = ParsePercentage(result.Text);
+
+                if (percentage.HasValue)
+                    break;
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+        }
 
         if (percentage.HasValue)
         {
@@ -163,6 +179,54 @@ public sealed class AdrenalineGaugeService
             return parsed;
 
         return null;
+    }
+
+    private static IEnumerable<Bitmap> BuildOcrVariants(Bitmap source)
+    {
+        Bitmap enlarged = new(source.Width * 4, source.Height * 4, PixelFormat.Format32bppArgb);
+        using (Graphics g = Graphics.FromImage(enlarged))
+        {
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+            g.DrawImage(source, new Rectangle(0, 0, enlarged.Width, enlarged.Height));
+        }
+
+        yield return new Bitmap(enlarged);
+
+        Bitmap grayscale = new(enlarged.Width, enlarged.Height, PixelFormat.Format32bppArgb);
+        using (Graphics g = Graphics.FromImage(grayscale))
+        {
+            var matrix = new ColorMatrix(new[]
+            {
+                new[] { 0.30f, 0.30f, 0.30f, 0f, 0f },
+                new[] { 0.59f, 0.59f, 0.59f, 0f, 0f },
+                new[] { 0.11f, 0.11f, 0.11f, 0f, 0f },
+                new[] { 0f, 0f, 0f, 1f, 0f },
+                new[] { 0f, 0f, 0f, 0f, 1f }
+            });
+            using var attributes = new ImageAttributes();
+            attributes.SetColorMatrix(matrix);
+            g.DrawImage(enlarged,
+                new Rectangle(0, 0, enlarged.Width, enlarged.Height),
+                0, 0, enlarged.Width, enlarged.Height,
+                GraphicsUnit.Pixel,
+                attributes);
+        }
+
+        yield return grayscale;
+
+        Bitmap threshold = new(grayscale.Width, grayscale.Height, PixelFormat.Format32bppArgb);
+        for (int y = 0; y < grayscale.Height; y++)
+        {
+            for (int x = 0; x < grayscale.Width; x++)
+            {
+                Color color = grayscale.GetPixel(x, y);
+                int value = (color.R + color.G + color.B) / 3;
+                threshold.SetPixel(x, y, value >= 150 ? Color.White : Color.Black);
+            }
+        }
+
+        yield return threshold;
     }
 
     private static byte[] EncodePng(Bitmap bitmap)
