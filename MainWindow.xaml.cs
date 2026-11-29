@@ -95,8 +95,8 @@ public partial class MainWindow : Window
         {
             _expandedOverlayHeight = Math.Max(180, ActualHeight);
             MainContentGrid.Visibility = Visibility.Collapsed;
-            MinHeight = 34;
-            Height = 34;
+            MinHeight = 12;
+            Height = 12;
             CollapseOverlayButton.Content = "▲";
             _overlayCollapsed = true;
             return;
