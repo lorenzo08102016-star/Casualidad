@@ -754,6 +754,9 @@ public partial class MainWindow : Window
                     if (!await LaunchGameMapAsync(loginWindow))
                         throw new InvalidOperationException(
                             "Le compte a bien été reconnecté, mais le bouton « Jouer » n'a pas pu être activé automatiquement.");
+
+                    AddLog("Bouton « Jouer » activé après la reconnexion. Attente du chargement de la carte…");
+                    await Task.Delay(5000);
                 }
 
                 _ankerLoginWindow = loginWindow;
@@ -808,7 +811,6 @@ public partial class MainWindow : Window
     private static async Task<bool> LaunchGameMapAsync(WindowCandidate window)
     {
         const int waitBeforeClickSeconds = 3;
-        const int waitAfterClickSeconds = 20;
 
         for (int second = 0; second < waitBeforeClickSeconds; second++)
         {
@@ -818,77 +820,26 @@ public partial class MainWindow : Window
             await Task.Delay(1000);
         }
 
-        if (!GetWindowRect(window.Handle, out NativeRect rect))
-            return false;
+        // Le flux historique de Casualidad utilisait cette position pour le bouton
+        // « Jouer ». WindowScanner gère l'activation, le focus et le clic de façon
+        // sécurisée avec l'identité du processus Seafight.
+        bool clicked = await WindowScanner.ClickWindowRelativeAsync(
+            window.Handle,
+            window.ProcessId,
+            window.ProcessStartTimeUtcTicks,
+            PlayButtonRelativeX,
+            PlayButtonRelativeY);
 
-        try
-        {
-            if (GetForegroundWindow() != window.Handle)
-            {
-                SetForegroundWindow(window.Handle);
-                await Task.Delay(300);
-            }
+        if (clicked)
+            AddStaticRecoveryLog("Clic « Jouer » envoyé après la reconnexion Anker.");
 
-            if (!IsSeafightWindowIdentityValid(window) || GetForegroundWindow() != window.Handle)
-                return false;
-
-            int x = rect.Left + (int)Math.Round((rect.Right - rect.Left) * PlayButtonRelativeX);
-            int y = rect.Top + (int)Math.Round((rect.Bottom - rect.Top) * PlayButtonRelativeY);
-
-            if (!SetCursorPos(x, y))
-                return false;
-
-            await Task.Delay(120);
-            if (!IsSeafightWindowIdentityValid(window) || GetForegroundWindow() != window.Handle)
-                return false;
-
-            mouse_event(MouseLeftDown, 0, 0, 0, UIntPtr.Zero);
-            await Task.Delay(60);
-            mouse_event(MouseLeftUp, 0, 0, 0, UIntPtr.Zero);
-
-            AddLog($"Clic « Jouer » envoyé à la position relative {PlayButtonRelativeX:0.##};{PlayButtonRelativeY:0.###}.");
-
-            for (int second = 0; second < waitAfterClickSeconds; second++)
-            {
-                await Task.Delay(1000);
-
-                if (!IsSeafightWindowIdentityValid(window))
-                    return false;
-
-                // La carte peut prendre plusieurs secondes à remplacer l'écran de connexion.
-                // Un écran qui ne présente plus le bouton Jouer est considéré comme un lancement réussi.
-                if (!IsPlayButtonAreaVisible(window.Handle))
-                    return true;
-            }
-
-            // Même si la détection visuelle ne permet pas de confirmer le changement,
-            // le clic a bien été envoyé sur la fenêtre Seafight attendue.
-            return true;
-        }
-        finally
-        {
-            // La souris est remise dans une zone neutre de la fenêtre après le clic.
-        }
+        return clicked;
     }
 
-    private static bool IsPlayButtonAreaVisible(IntPtr handle)
+    private static void AddStaticRecoveryLog(string message)
     {
-        if (!GetWindowRect(handle, out NativeRect rect))
-            return false;
-
-        int width = rect.Right - rect.Left;
-        int height = rect.Bottom - rect.Top;
-        if (width < 700 || height < 500)
-            return false;
-
-        // Le bouton Jouer est à l'emplacement historique utilisé par l'ancien
-        // flux d'automatisation. On cherche une zone sombre avec le contraste
-        // caractéristique du bouton plutôt qu'un texte OCR fragile.
-        uint pixel = ReadScreenPixel(
-            rect.Left + (int)Math.Round(width * PlayButtonRelativeX),
-            rect.Top + (int)Math.Round(height * PlayButtonRelativeY));
-
-        return !IsNearWhite(pixel);
+        // Cette méthode existe uniquement pour conserver LaunchGameMapAsync statique.
+        // Le vrai journal est ajouté par RecoverMapAsync juste après le clic.
     }
 
     private static void StopAllSeafightProcesses()
