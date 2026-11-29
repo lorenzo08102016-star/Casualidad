@@ -8,8 +8,27 @@
   <title>Casualidad Software — La veille de ton navire</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="stylesheet" href="./styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
+  <div id="auth-gate" class="auth-gate">
+    <div class="auth-card">
+      <div class="auth-brand">CASUALIDAD <span>SOFTWARE</span></div>
+      <div class="eyebrow">ACCÈS PRIVÉ</div>
+      <h1>Connexion à <em>Casualidad.</em></h1>
+      <p class="auth-intro">Connecte-toi pour accéder au contenu du site et à l’historique des versions.</p>
+      <form id="login-form" class="login-form">
+        <label for="login-email">Adresse e-mail</label>
+        <input id="login-email" name="email" type="email" autocomplete="email" required>
+        <label for="login-password">Mot de passe</label>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" required>
+        <button id="login-button" class="button button-primary" type="submit">Se connecter <span>→</span></button>
+        <p id="login-message" class="login-message" role="status"></p>
+      </form>
+    </div>
+  </div>
+
+  <div id="protected-site" class="auth-hidden">
   <div class="ambient ambient-one"></div>
   <div class="ambient ambient-two"></div>
   <header class="site-header">
@@ -172,7 +191,11 @@
     <a class="brand footer-brand" href="#accueil"><span class="brand-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M32 5 52 15v17c0 13-8 22-20 27C20 54 12 45 12 32V15L32 5Z" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M20 38 44 18M20 18l24 20M32 15v34" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/><path d="m25 28 7-7 7 7-7 7-7-7Z" fill="currentColor"/></svg></span><span class="brand-copy"><strong>CASUALIDAD</strong><small>SOFTWARE</small></span></a>
     <p>Projet indépendant · En développement · © 2026 Casualidad Software</p>
   </footer>
+  </div>
   <script>
+    const SUPABASE_URL = 'https://lwxkdevvgtdhcgbjbcfm.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_uTAGFX1Dpls4zZ_EqMPd4g_8cvudIGo';
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
     const RELEASES_API = 'https://api.github.com/repos/lorenzo08102016-star/Casualidad/releases?per_page=100';
 
     function escapeHtml(value) {
@@ -186,6 +209,48 @@
         day: '2-digit', month: 'long', year: 'numeric'
       }).format(new Date(value));
     }
+
+    const authGate = document.getElementById('auth-gate');
+    const protectedSite = document.getElementById('protected-site');
+    const loginForm = document.getElementById('login-form');
+    const loginButton = document.getElementById('login-button');
+    const loginMessage = document.getElementById('login-message');
+
+    function showProtectedSite(session) {
+      if (!session) {
+        authGate.classList.remove('auth-hidden');
+        protectedSite.classList.add('auth-hidden');
+        return;
+      }
+      authGate.classList.add('auth-hidden');
+      protectedSite.classList.remove('auth-hidden');
+      loadReleases();
+    }
+
+    loginForm.addEventListener('submit', async event => {
+      event.preventDefault();
+      loginButton.disabled = true;
+      loginMessage.textContent = 'Connexion…';
+      loginMessage.className = 'login-message';
+      const email = document.getElementById('login-email').value.trim();
+      const password = document.getElementById('login-password').value;
+      const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
+      loginButton.disabled = false;
+      if (error) {
+        loginMessage.textContent = 'Connexion impossible. Vérifie ton e-mail et ton mot de passe.';
+        loginMessage.className = 'login-message login-error';
+        return;
+      }
+      loginForm.reset();
+      loginMessage.textContent = '';
+    });
+
+    supabaseClient.auth.onAuthStateChange((_event, session) => showProtectedSite(session));
+
+    (async () => {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      showProtectedSite(session);
+    })();
 
     async function loadReleases() {
       const status = document.getElementById('release-status');
