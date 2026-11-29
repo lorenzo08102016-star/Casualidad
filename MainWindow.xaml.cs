@@ -830,16 +830,7 @@ public partial class MainWindow : Window
             PlayButtonRelativeX,
             PlayButtonRelativeY);
 
-        if (clicked)
-            AddStaticRecoveryLog("Clic « Jouer » envoyé après la reconnexion Anker.");
-
         return clicked;
-    }
-
-    private static void AddStaticRecoveryLog(string message)
-    {
-        // Cette méthode existe uniquement pour conserver LaunchGameMapAsync statique.
-        // Le vrai journal est ajouté par RecoverMapAsync juste après le clic.
     }
 
     private static void StopAllSeafightProcesses()
