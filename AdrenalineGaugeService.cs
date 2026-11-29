@@ -96,6 +96,15 @@ public sealed class AdrenalineGaugeService
 
     public bool IsReadyToActivate => _lastPercentage >= 100 && !_readyRaised;
 
+    public bool ConsumeReached100()
+    {
+        if (!IsReadyToActivate)
+            return false;
+
+        _readyRaised = true;
+        return true;
+    }
+
     public bool TryActivate(IntPtr mapHandle)
     {
         if (!IsReadyToActivate || !GetWindowRectangle(mapHandle, out Rectangle window))
