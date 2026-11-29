@@ -251,6 +251,20 @@
                IsEnabled="False" Background="#7A3434" BorderBrush="#C96A6A"/>
       </StackPanel>
 
+      <Border Background="#20252D" BorderBrush="#7C8A9E" BorderThickness="1"
+              CornerRadius="9" Padding="14" Margin="16,0,16,16">
+       <StackPanel>
+        <DockPanel>
+         <TextBlock Text="POUSSÉE D'ADRÉNALINE" Foreground="#FFFFFF" FontSize="14" FontWeight="Bold"/>
+         <TextBlock x:Name="AdrenalinePercentageText" Text="— %" Foreground="#70E0D0"
+                    FontSize="14" FontWeight="Bold" HorizontalAlignment="Right"/>
+        </DockPanel>
+        <TextBlock x:Name="AdrenalineStatusText"
+                   Text="Surveillance de la jauge Poussée d'adrénaline inactive."
+                   Foreground="#C6D1DF" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"/>
+       </StackPanel>
+      </Border>
+
       <Border Background="#101720" BorderBrush="#47566B" BorderThickness="1"
               CornerRadius="9" Padding="16" Margin="16,0,16,16">
        <StackPanel>
