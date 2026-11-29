@@ -17,6 +17,7 @@ public partial class MainWindow : Window
 
     private readonly UpdateService _updates = new();
     private readonly DispatcherTimer _watchTimer = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly DispatcherTimer _adrenalineTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly AdrenalineGaugeService _adrenalineGauge = new();
     private bool _adrenalineReadInProgress;
     private WindowCandidate? _mapWindow;
@@ -33,6 +34,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         VersionText.Text = $"Version : {_updates.CurrentVersion}";
         _watchTimer.Tick += WatchTimer_Tick;
+        _adrenalineTimer.Tick += AdrenalineTimer_Tick;
         UpdateStatusText.Text = "Prêt.";
         LoadAnkerPath();
         LoadAnkerMasterPasswordState();
@@ -411,13 +413,14 @@ public partial class MainWindow : Window
 
         _hungReadings = 0;
         _watchTimer.Start();
+        _adrenalineTimer.Start();
         StartWatchButton.IsEnabled = false;
         StopWatchButton.IsEnabled = true;
         RefreshWindowsButton.IsEnabled = false;
         MapWindowComboBox.IsEnabled = false;
         PlayWindowComboBox.IsEnabled = false;
 
-        WatchdogStatusText.Text = "Surveillance active : contrôle de la carte toutes les 2 secondes.";
+        WatchdogStatusText.Text = "Surveillance active : contrôle de la carte toutes les 2 secondes. Jauge adrénaline : actualisation chaque seconde.";
         AdrenalineStatusText.Text = _adrenalineGauge.IsAvailable
             ? "Surveillance de Poussée d'adrénaline active : déclenchement préparé à 100 %."
             : "OCR Windows indisponible : la jauge d'adrénaline ne peut pas être lue.";
@@ -446,6 +449,8 @@ public partial class MainWindow : Window
     private void StopMonitoring(string reason)
     {
         _watchTimer.Stop();
+        _adrenalineTimer.Stop();
+        _adrenalineReadInProgress = false;
         StartWatchButton.IsEnabled = true;
         StopWatchButton.IsEnabled = false;
         RefreshWindowsButton.IsEnabled = true;
@@ -498,11 +503,6 @@ public partial class MainWindow : Window
             WatchdogStatusText.Text = "Surveillance active : la carte répond normalement.";
         }
 
-        if (!_adrenalineReadInProgress && _adrenalineGauge.IsAvailable)
-        {
-            _ = MonitorAdrenalineGaugeAsync(_mapWindow);
-        }
-
         if (_hungReadings >= 3)
         {
             if (AutoRecoveryCheckBox.IsChecked == true)
@@ -517,6 +517,14 @@ public partial class MainWindow : Window
                     "Casualidad - Blocage détecté", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
+    }
+
+    private void AdrenalineTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_isRecovering || _mapWindow is null || !_adrenalineGauge.IsAvailable || _adrenalineReadInProgress)
+            return;
+
+        _ = MonitorAdrenalineGaugeAsync(_mapWindow);
     }
 
     private async Task MonitorAdrenalineGaugeAsync(WindowCandidate mapWindow)
@@ -684,6 +692,7 @@ public partial class MainWindow : Window
 
             _hungReadings = 0;
             _watchTimer.Start();
+            _adrenalineTimer.Start();
             StartWatchButton.IsEnabled = false;
             StopWatchButton.IsEnabled = true;
             RefreshWindowsButton.IsEnabled = false;
