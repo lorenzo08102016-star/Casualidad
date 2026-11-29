@@ -79,7 +79,7 @@ public partial class MainWindow : Window
         if (OverlayTitleBar is null)
             return;
 
-        double opacity = Math.Clamp(e.NewValue / 100.0, 0.20, 1.0);
+        double opacity = Math.Clamp(e.NewValue / 100.0, 0.01, 1.0);
         OverlayTitleBar.Opacity = opacity;
 
         if (OverlayOpacityValueText is not null)
