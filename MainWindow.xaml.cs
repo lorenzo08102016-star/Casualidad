@@ -37,6 +37,7 @@ public partial class MainWindow : Window
     private bool _startupPrivacyWatchActive;
     private bool _privacyClickInProgress;
     private bool _privacyBackgroundMonitoringActive;
+    private WindowCandidate? _privacyTargetWindow;
 
     public MainWindow()
     {
@@ -432,6 +433,7 @@ public partial class MainWindow : Window
             _privacyBannerTimer.Stop();
             _startupPrivacyWatchActive = false;
             _privacyBackgroundMonitoringActive = false;
+            _privacyTargetWindow = null;
 
             await AnkerLoginAutomationService.UnlockAndConnectAsync(
                 _ankerLoginWindow, masterPassword, accountName, acceptCookies, clickConnect);
@@ -567,6 +569,7 @@ public partial class MainWindow : Window
         _privacyBannerTimer.Stop();
         _startupPrivacyWatchActive = false;
         _privacyBackgroundMonitoringActive = false;
+        _privacyTargetWindow = null;
         _adrenalineReadInProgress = false;
         StartWatchButton.IsEnabled = true;
         StopWatchButton.IsEnabled = false;
@@ -700,6 +703,7 @@ public partial class MainWindow : Window
         _privacyBannerTimer.Stop();
         _startupPrivacyWatchActive = false;
         _privacyBackgroundMonitoringActive = false;
+        _privacyTargetWindow = null;
         StartWatchButton.IsEnabled = false;
         StopWatchButton.IsEnabled = false;
         RefreshWindowsButton.IsEnabled = false;
@@ -846,6 +850,7 @@ public partial class MainWindow : Window
         _startupPrivacyWatchUntil = DateTime.UtcNow.AddSeconds(30);
         _startupPrivacyWatchActive = true;
         _privacyBackgroundMonitoringActive = true;
+        _privacyTargetWindow = window;
         _lastPrivacyCheck = DateTime.MinValue;
         _privacyBannerTimer.Start();
         AddLog("Surveillance prioritaire « J'ACCEPTE » activée pendant 30 secondes (" + reason + ").");
@@ -872,10 +877,9 @@ public partial class MainWindow : Window
 
     private WindowCandidate? GetPrivacyTargetWindow()
     {
-        if (_startupPrivacyWatchActive &&
-            _ankerLoginWindow is not null &&
-            IsSeafightWindowIdentityValid(_ankerLoginWindow))
-            return _ankerLoginWindow;
+        if (_privacyTargetWindow is not null &&
+            IsSeafightWindowIdentityValid(_privacyTargetWindow))
+            return _privacyTargetWindow;
 
         if (_playWindow is not null && IsSeafightWindowIdentityValid(_playWindow))
             return _playWindow;
@@ -893,6 +897,7 @@ public partial class MainWindow : Window
 
         _startupPrivacyWatchActive = false;
         _privacyBackgroundMonitoringActive = true;
+        _privacyTargetWindow = window;
         _startupPrivacyWatchUntil = DateTime.UtcNow;
         _lastPrivacyCheck = DateTime.MinValue;
         _privacyBannerTimer.Start();
