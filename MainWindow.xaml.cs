@@ -428,6 +428,9 @@ public partial class MainWindow : Window
             bool acceptCookies = AutoAcceptCookiesCheckBox.IsChecked == true;
             string accountName = AnkerAccountNameTextBox.Text.Trim();
 
+            _privacyBannerTimer.Stop();
+            _startupPrivacyWatchActive = false;
+
             await AnkerLoginAutomationService.UnlockAndConnectAsync(
                 _ankerLoginWindow, masterPassword, accountName, acceptCookies, clickConnect);
 
@@ -694,6 +697,8 @@ public partial class MainWindow : Window
 
         _isRecovering = true;
         _watchTimer.Stop();
+        _privacyBannerTimer.Stop();
+        _startupPrivacyWatchActive = false;
         StartWatchButton.IsEnabled = false;
         StopWatchButton.IsEnabled = false;
         RefreshWindowsButton.IsEnabled = false;
@@ -864,6 +869,11 @@ public partial class MainWindow : Window
 
     private WindowCandidate? GetPrivacyTargetWindow()
     {
+        if (_startupPrivacyWatchActive &&
+            _ankerLoginWindow is not null &&
+            IsSeafightWindowIdentityValid(_ankerLoginWindow))
+            return _ankerLoginWindow;
+
         if (_playWindow is not null && IsSeafightWindowIdentityValid(_playWindow))
             return _playWindow;
 
