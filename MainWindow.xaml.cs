@@ -31,6 +31,11 @@ public partial class MainWindow : Window
     private double _expandedOverlayWidth = 650;
     private double _expandedOverlayHeight = 520;
     private bool _overlayCollapsed;
+    private readonly DispatcherTimer _privacyBannerTimer = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private DateTime _startupPrivacyWatchUntil = DateTime.MinValue;
+    private DateTime _lastPrivacyCheck = DateTime.MinValue;
+    private bool _startupPrivacyWatchActive;
+    private bool _privacyClickInProgress;
 
     public MainWindow()
     {
@@ -38,6 +43,7 @@ public partial class MainWindow : Window
         Topmost = true;
         VersionText.Text = $"Version : {_updates.CurrentVersion}";
         _watchTimer.Tick += WatchTimer_Tick;
+        _privacyBannerTimer.Tick += PrivacyBannerTimer_Tick;
         UpdateStatusText.Text = "Prêt.";
         LoadAnkerPath();
         LoadAnkerMasterPasswordState();
@@ -512,6 +518,7 @@ public partial class MainWindow : Window
         }
 
         _hungReadings = 0;
+        StartPrivacyBannerMonitoring(_playWindow, "démarrage de la surveillance Watchdog");
         _watchTimer.Start();
         StartWatchButton.IsEnabled = false;
         StopWatchButton.IsEnabled = true;
@@ -548,6 +555,8 @@ public partial class MainWindow : Window
     private void StopMonitoring(string reason)
     {
         _watchTimer.Stop();
+        _privacyBannerTimer.Stop();
+        _startupPrivacyWatchActive = false;
         _adrenalineReadInProgress = false;
         StartWatchButton.IsEnabled = true;
         StopWatchButton.IsEnabled = false;
@@ -562,6 +571,9 @@ public partial class MainWindow : Window
     private async void WatchTimer_Tick(object? sender, EventArgs e)
     {
         if (_isRecovering) return;
+
+        // Consent is higher priority than the normal Watchdog checks.
+        await CheckPrivacyBannerAsync(_playWindow ?? _ankerLoginWindow);
 
         if (_mapWindow is null)
         {
@@ -744,6 +756,10 @@ public partial class MainWindow : Window
                     acceptCookies,
                     clickConnect);
 
+                // Start consent detection immediately after the Anker window is found.
+                // Keep it active throughout the connection and map-launch sequence.
+                StartPrivacyBannerMonitoring(loginWindow, "reconnexion Anker");
+
                 // La connexion au compte ne lance pas toujours la carte automatiquement.
                 // Dans ce cas, le bouton « Jouer » doit encore être pressé dans la fenêtre Seafight.
                 if (clickConnect)
@@ -777,6 +793,7 @@ public partial class MainWindow : Window
                 MapWindowComboBox.SelectedItem = _mapWindow;
                 MapWindowDetails.Text = Describe(_mapWindow);
 
+                StartPrivacyBannerMonitoring(loginWindow, "session récupérée");
                 _watchTimer.Start();
                 StartWatchButton.IsEnabled = false;
                 StopWatchButton.IsEnabled = true;
@@ -805,6 +822,73 @@ public partial class MainWindow : Window
         finally
         {
             _isRecovering = false;
+        }
+    }
+
+
+    private void StartPrivacyBannerMonitoring(WindowCandidate? window, string reason)
+    {
+        if (window is null || !IsSeafightWindowIdentityValid(window))
+            return;
+
+        // Search continuously during the first 30 seconds, even if the panel
+        // is initially absent. Then retain the low-rate background check while
+        // the Watchdog session remains active.
+        _startupPrivacyWatchUntil = DateTime.UtcNow.AddSeconds(30);
+        _startupPrivacyWatchActive = true;
+        _lastPrivacyCheck = DateTime.MinValue;
+        _privacyBannerTimer.Start();
+        AddLog("Surveillance prioritaire « J'ACCEPTE » activée pendant 30 secondes (" + reason + ").");
+    }
+
+    private async void PrivacyBannerTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_isRecovering || _privacyClickInProgress)
+            return;
+
+        await CheckPrivacyBannerAsync(_playWindow ?? _ankerLoginWindow);
+
+        if (_startupPrivacyWatchActive && DateTime.UtcNow >= _startupPrivacyWatchUntil)
+        {
+            _startupPrivacyWatchActive = false;
+            AddLog("Fenêtre prioritaire de 30 secondes terminée. Surveillance discrète du bandeau maintenue.");
+        }
+
+        if (!_startupPrivacyWatchActive && !_watchTimer.IsEnabled && !_isLaunchingAnker && !_isRecovering)
+            _privacyBannerTimer.Stop();
+    }
+
+    private async Task CheckPrivacyBannerAsync(WindowCandidate? window)
+    {
+        if (_privacyClickInProgress || window is null)
+            return;
+
+        if (!_startupPrivacyWatchActive && !_watchTimer.IsEnabled && !_isLaunchingAnker && !_isRecovering)
+            return;
+
+        int minimumInterval = _startupPrivacyWatchActive ? 200 : 1500;
+        if ((DateTime.UtcNow - _lastPrivacyCheck).TotalMilliseconds < minimumInterval)
+            return;
+
+        _lastPrivacyCheck = DateTime.UtcNow;
+
+        if (!IsSeafightWindowIdentityValid(window))
+            return;
+
+        _privacyClickInProgress = true;
+        try
+        {
+            if (await AnkerLoginAutomationService.TryAcceptPrivacyBannerAsync(window))
+                AddLog("Bandeau de confidentialité « J'ACCEPTE » détecté et accepté automatiquement.");
+        }
+        catch (Exception ex)
+        {
+            // A transient UI Automation/pixel-read failure must not interrupt the watchdog.
+            AddLog("Vérification du bandeau reportée : " + ex.Message);
+        }
+        finally
+        {
+            _privacyClickInProgress = false;
         }
     }
 
