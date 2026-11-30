@@ -848,13 +848,13 @@ public partial class MainWindow : Window
         // Search continuously during the first 30 seconds, even if the panel
         // is initially absent. Then retain the low-rate background check while
         // the Watchdog session remains active.
-        _startupPrivacyWatchUntil = DateTime.UtcNow.AddSeconds(30);
+        _startupPrivacyWatchUntil = DateTime.UtcNow.AddSeconds(15);
         _startupPrivacyWatchActive = true;
         _privacyBackgroundMonitoringActive = true;
         _privacyTargetWindow = window;
         _lastPrivacyCheck = DateTime.MinValue;
         _privacyBannerTimer.Start();
-        AddLog("Surveillance prioritaire « J'ACCEPTE » activée pendant 30 secondes (" + reason + ").");
+        AddLog("Surveillance prioritaire « J'ACCEPTE » activée pendant 15 secondes (" + reason + ").");
     }
 
     private async void PrivacyBannerTimer_Tick(object? sender, EventArgs e)
@@ -867,7 +867,7 @@ public partial class MainWindow : Window
         if (_startupPrivacyWatchActive && DateTime.UtcNow >= _startupPrivacyWatchUntil)
         {
             _startupPrivacyWatchActive = false;
-            AddLog("Fenêtre prioritaire de 30 secondes terminée. Surveillance discrète du bandeau maintenue.");
+            AddLog("Fenêtre prioritaire de 15 secondes terminée. Surveillance discrète du bandeau maintenue.");
         }
 
         if (!_startupPrivacyWatchActive && !_watchTimer.IsEnabled && !_isLaunchingAnker &&
