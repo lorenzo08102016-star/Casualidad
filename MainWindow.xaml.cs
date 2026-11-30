@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     private DateTime _lastPrivacyCheck = DateTime.MinValue;
     private bool _startupPrivacyWatchActive;
     private bool _privacyClickInProgress;
+    private bool _privacyBackgroundMonitoringActive;
 
     public MainWindow()
     {
@@ -430,6 +431,7 @@ public partial class MainWindow : Window
 
             _privacyBannerTimer.Stop();
             _startupPrivacyWatchActive = false;
+            _privacyBackgroundMonitoringActive = false;
 
             await AnkerLoginAutomationService.UnlockAndConnectAsync(
                 _ankerLoginWindow, masterPassword, accountName, acceptCookies, clickConnect);
@@ -564,6 +566,7 @@ public partial class MainWindow : Window
         _watchTimer.Stop();
         _privacyBannerTimer.Stop();
         _startupPrivacyWatchActive = false;
+        _privacyBackgroundMonitoringActive = false;
         _adrenalineReadInProgress = false;
         StartWatchButton.IsEnabled = true;
         StopWatchButton.IsEnabled = false;
@@ -578,9 +581,6 @@ public partial class MainWindow : Window
     private async void WatchTimer_Tick(object? sender, EventArgs e)
     {
         if (_isRecovering) return;
-
-        // Consent is higher priority than the normal Watchdog checks.
-        await CheckPrivacyBannerAsync(GetPrivacyTargetWindow());
 
         if (_mapWindow is null)
         {
@@ -699,6 +699,7 @@ public partial class MainWindow : Window
         _watchTimer.Stop();
         _privacyBannerTimer.Stop();
         _startupPrivacyWatchActive = false;
+        _privacyBackgroundMonitoringActive = false;
         StartWatchButton.IsEnabled = false;
         StopWatchButton.IsEnabled = false;
         RefreshWindowsButton.IsEnabled = false;
@@ -844,6 +845,7 @@ public partial class MainWindow : Window
         // the Watchdog session remains active.
         _startupPrivacyWatchUntil = DateTime.UtcNow.AddSeconds(30);
         _startupPrivacyWatchActive = true;
+        _privacyBackgroundMonitoringActive = true;
         _lastPrivacyCheck = DateTime.MinValue;
         _privacyBannerTimer.Start();
         AddLog("Surveillance prioritaire « J'ACCEPTE » activée pendant 30 secondes (" + reason + ").");
@@ -862,7 +864,8 @@ public partial class MainWindow : Window
             AddLog("Fenêtre prioritaire de 30 secondes terminée. Surveillance discrète du bandeau maintenue.");
         }
 
-        if (!_startupPrivacyWatchActive && !_watchTimer.IsEnabled && !_isLaunchingAnker && !_isRecovering)
+        if (!_startupPrivacyWatchActive && !_watchTimer.IsEnabled && !_isLaunchingAnker &&
+            !_isRecovering && !_privacyBackgroundMonitoringActive)
             _privacyBannerTimer.Stop();
     }
 
@@ -889,6 +892,7 @@ public partial class MainWindow : Window
             return;
 
         _startupPrivacyWatchActive = false;
+        _privacyBackgroundMonitoringActive = true;
         _startupPrivacyWatchUntil = DateTime.UtcNow;
         _lastPrivacyCheck = DateTime.MinValue;
         _privacyBannerTimer.Start();
@@ -900,7 +904,8 @@ public partial class MainWindow : Window
         if (_privacyClickInProgress || window is null)
             return;
 
-        if (!_startupPrivacyWatchActive && !_watchTimer.IsEnabled && !_isLaunchingAnker && !_isRecovering)
+        if (!_startupPrivacyWatchActive && !_watchTimer.IsEnabled && !_isLaunchingAnker &&
+            !_isRecovering && !_privacyBackgroundMonitoringActive)
             return;
 
         int minimumInterval = _startupPrivacyWatchActive ? 200 : 1500;
