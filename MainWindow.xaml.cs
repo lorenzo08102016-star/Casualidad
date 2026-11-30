@@ -607,8 +607,29 @@ public partial class MainWindow : Window
 
         if (_playWindow is null || !IsSeafightWindowIdentityValid(_playWindow))
         {
-            StopMonitoring("La page Jouer n'est plus disponible. Elle n'a pas été touchée.");
-            return;
+            // Après une récupération, Anker peut recréer la fenêtre Seafight avec un
+            // nouveau handle alors que la carte est déjà parfaitement opérationnelle.
+            // Dans ce cas, la carte actuelle est la session à surveiller : on rattache
+            // silencieusement la page Jouer à cette même fenêtre au lieu d'arrêter le Watchdog.
+            if (IsSeafightWindowIdentityValid(_mapWindow))
+            {
+                var currentWindows = WindowScanner.FindSeafightWindows();
+                var currentMap = currentWindows.FirstOrDefault(w =>
+                    w.Handle == _mapWindow.Handle &&
+                    w.ProcessId == _mapWindow.ProcessId);
+
+                if (currentMap is not null)
+                {
+                    _mapWindow = currentMap;
+                    _playWindow = currentMap;
+                    PlayWindowComboBox.SelectedItem = _playWindow;
+                    PlayWindowDetails.Text = Describe(_playWindow);
+                    AddLog("Fenêtre « Jouer » réassociée automatiquement à la session Seafight actuelle.");
+                }
+            }
+
+            if (_playWindow is null || !IsSeafightWindowIdentityValid(_playWindow))
+                return;
         }
 
         // La jauge Poussée d'adrénaline fait maintenant partie directement de la boucle watchdog.
