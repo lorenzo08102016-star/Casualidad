@@ -374,6 +374,7 @@ public partial class MainWindow : Window
                 return;
             }
 
+            StartPrivacyBannerMonitoring(_ankerLoginWindow, "démarrage de la fenêtre Seafight");
             char[]? savedPassword = AnkerCredentialService.LoadMasterPassword();
             bool hasPassword = savedPassword is not null && savedPassword.Length > 0;
             if (savedPassword is not null)
@@ -429,6 +430,9 @@ public partial class MainWindow : Window
 
             await AnkerLoginAutomationService.UnlockAndConnectAsync(
                 _ankerLoginWindow, masterPassword, accountName, acceptCookies, clickConnect);
+
+            if (clickConnect)
+                StartPrivacyBannerBackgroundMonitoring(_ankerLoginWindow, "après connexion du compte");
 
             AnkerStatusText.Text = clickConnect
                 ? "Mot de passe principal envoyé et clic sur CONNEXION effectué. Vérifie que Seafight ouvre bien ton compte."
@@ -573,7 +577,7 @@ public partial class MainWindow : Window
         if (_isRecovering) return;
 
         // Consent is higher priority than the normal Watchdog checks.
-        await CheckPrivacyBannerAsync(_playWindow ?? _ankerLoginWindow);
+        await CheckPrivacyBannerAsync(GetPrivacyTargetWindow());
 
         if (_mapWindow is null)
         {
@@ -746,6 +750,7 @@ public partial class MainWindow : Window
                 bool acceptCookies = true; // En récupération automatique, toujours accepter les bandeaux de confidentialité.
                 bool clickConnect = AutoConnectAfterUnlockCheckBox.IsChecked == true;
 
+                _ankerLoginWindow = loginWindow;
                 WatchdogStatusText.Text = "Fenêtre Seafight détectée. Connexion automatique Anker…";
                 AddLog($"Fenêtre Seafight détectée (PID {loginWindow.ProcessId}). Lancement de l'auto-connexion Anker.");
 
@@ -756,9 +761,7 @@ public partial class MainWindow : Window
                     acceptCookies,
                     clickConnect);
 
-                // Start consent detection immediately after the Anker window is found.
-                // Keep it active throughout the connection and map-launch sequence.
-                StartPrivacyBannerMonitoring(loginWindow, "reconnexion Anker");
+                StartPrivacyBannerBackgroundMonitoring(loginWindow, "après connexion Anker");
 
                 // La connexion au compte ne lance pas toujours la carte automatiquement.
                 // Dans ce cas, le bouton « Jouer » doit encore être pressé dans la fenêtre Seafight.
@@ -843,10 +846,10 @@ public partial class MainWindow : Window
 
     private async void PrivacyBannerTimer_Tick(object? sender, EventArgs e)
     {
-        if (_isRecovering || _privacyClickInProgress)
+        if (_privacyClickInProgress)
             return;
 
-        await CheckPrivacyBannerAsync(_playWindow ?? _ankerLoginWindow);
+        await CheckPrivacyBannerAsync(GetPrivacyTargetWindow());
 
         if (_startupPrivacyWatchActive && DateTime.UtcNow >= _startupPrivacyWatchUntil)
         {
@@ -856,6 +859,30 @@ public partial class MainWindow : Window
 
         if (!_startupPrivacyWatchActive && !_watchTimer.IsEnabled && !_isLaunchingAnker && !_isRecovering)
             _privacyBannerTimer.Stop();
+    }
+
+
+    private WindowCandidate? GetPrivacyTargetWindow()
+    {
+        if (_playWindow is not null && IsSeafightWindowIdentityValid(_playWindow))
+            return _playWindow;
+
+        if (_ankerLoginWindow is not null && IsSeafightWindowIdentityValid(_ankerLoginWindow))
+            return _ankerLoginWindow;
+
+        return null;
+    }
+
+    private void StartPrivacyBannerBackgroundMonitoring(WindowCandidate? window, string reason)
+    {
+        if (window is null || !IsSeafightWindowIdentityValid(window))
+            return;
+
+        _startupPrivacyWatchActive = false;
+        _startupPrivacyWatchUntil = DateTime.UtcNow;
+        _lastPrivacyCheck = DateTime.MinValue;
+        _privacyBannerTimer.Start();
+        AddLog("Surveillance discrète « J'ACCEPTE » active après connexion (" + reason + ").");
     }
 
     private async Task CheckPrivacyBannerAsync(WindowCandidate? window)
