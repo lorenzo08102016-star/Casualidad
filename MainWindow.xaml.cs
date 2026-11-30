@@ -438,8 +438,9 @@ public partial class MainWindow : Window
             await AnkerLoginAutomationService.UnlockAndConnectAsync(
                 _ankerLoginWindow, masterPassword, accountName, acceptCookies, clickConnect);
 
-            if (clickConnect)
-                StartPrivacyBannerBackgroundMonitoring(_ankerLoginWindow, "après connexion du compte");
+            StartPrivacyBannerBackgroundMonitoring(
+                _ankerLoginWindow,
+                clickConnect ? "après connexion automatique du compte" : "après ouverture manuelle de la connexion");
 
             AnkerStatusText.Text = clickConnect
                 ? "Mot de passe principal envoyé et clic sur CONNEXION effectué. Vérifie que Seafight ouvre bien ton compte."
