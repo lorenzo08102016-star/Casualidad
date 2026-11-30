@@ -172,7 +172,7 @@ public static class AnkerLoginAutomationService
             if (acceptCookies)
             {
                 int acceptedBanners = await WaitForCookieBannersDuringWindowAsync(
-                    window, TimeSpan.FromSeconds(30), "au démarrage");
+                    window, TimeSpan.FromSeconds(15), "au démarrage");
                 if (acceptedBanners > 0)
                     await Task.Delay(500);
             }
@@ -292,7 +292,7 @@ public static class AnkerLoginAutomationService
     private static async Task WaitForPostConnectionCookieBannersAsync(WindowCandidate window)
     {
         await WaitForCookieBannersDuringWindowAsync(
-            window, TimeSpan.FromSeconds(30), "après la connexion");
+            window, TimeSpan.FromSeconds(15), "après la connexion");
     }
 
     private static async Task<int> WaitForCookieBannersDuringWindowAsync(
