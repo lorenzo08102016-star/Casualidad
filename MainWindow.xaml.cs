@@ -798,14 +798,20 @@ public partial class MainWindow : Window
                     .Where(w => w.Width >= 700 && w.Height >= 500)
                     .OrderByDescending(w => (long)w.Width * w.Height)
                     .FirstOrDefault();
-                _playWindow = null;
-
                 if (_mapWindow is null)
                     throw new InvalidOperationException("La connexion Anker semble terminée, mais Casualidad n'a pas retrouvé la fenêtre de jeu à surveiller.");
 
+                // Après une récupération, la page « Jouer » et la carte sont dans la même
+                // fenêtre Seafight recréée par Anker. On la réassocie immédiatement afin
+                // que le Watchdog ne considère pas la page Jouer comme « absente » au tick suivant.
+                _playWindow = windows.FirstOrDefault(w => w.Handle == loginWindow.Handle) ?? _mapWindow;
+
                 MapWindowComboBox.ItemsSource = windows;
                 MapWindowComboBox.SelectedItem = _mapWindow;
+                PlayWindowComboBox.ItemsSource = windows;
+                PlayWindowComboBox.SelectedItem = _playWindow;
                 MapWindowDetails.Text = Describe(_mapWindow);
+                PlayWindowDetails.Text = Describe(_playWindow);
 
                 StartPrivacyBannerMonitoring(loginWindow, "session récupérée");
                 _watchTimer.Start();
