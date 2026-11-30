@@ -171,7 +171,8 @@ public static class AnkerLoginAutomationService
         {
             if (acceptCookies)
             {
-                int acceptedBanners = await DismissAllCookieBannersAsync(window);
+                int acceptedBanners = await WaitForCookieBannersDuringWindowAsync(
+                    window, TimeSpan.FromSeconds(30), "au démarrage");
                 if (acceptedBanners > 0)
                     await Task.Delay(500);
             }
@@ -250,13 +251,20 @@ public static class AnkerLoginAutomationService
         if (!IsCookieBannerVisible(window.Handle))
             return false;
 
-        if (!GetWindowRect(window.Handle, out NativeRect rect))
+        if (!GetWindowRect(window.Handle, out NativeRect rect) ||
+            !GetCursorPos(out Point originalCursor))
             return false;
 
-        await ClickRelativeAsync(window, rect, CookieAcceptX, CookieAcceptY);
-
-        return await WaitUntilCookieBannerDismissedAsync(
-            window.Handle, TimeSpan.FromSeconds(5));
+        try
+        {
+            await ClickRelativeAsync(window, rect, CookieAcceptX, CookieAcceptY);
+            return await WaitUntilCookieBannerDismissedAsync(
+                window.Handle, TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            SetCursorPos(originalCursor.X, originalCursor.Y);
+        }
     }
 
     private static bool IsCookieBannerVisible(IntPtr handle)
@@ -283,24 +291,37 @@ public static class AnkerLoginAutomationService
 
     private static async Task WaitForPostConnectionCookieBannersAsync(WindowCandidate window)
     {
-        const int watchMilliseconds = 30000;
-        var timer = Stopwatch.StartNew();
+        await WaitForCookieBannersDuringWindowAsync(
+            window, TimeSpan.FromSeconds(30), "après la connexion");
+    }
 
-        // Give the connected page up to 30 seconds to render a delayed privacy panel.
-        while (timer.ElapsedMilliseconds < watchMilliseconds)
+    private static async Task<int> WaitForCookieBannersDuringWindowAsync(
+        WindowCandidate window, TimeSpan duration, string phase)
+    {
+        var timer = Stopwatch.StartNew();
+        int acceptedTotal = 0;
+
+        while (timer.Elapsed < duration)
         {
             if (!IsExpectedWindow(window) || GetForegroundWindow() != window.Handle)
                 throw new InvalidOperationException(
-                    "La fenêtre Seafight a changé après la connexion. La surveillance du bandeau secondaire a été arrêtée.");
+                    "La fenêtre Seafight a changé pendant la surveillance du bandeau " + phase + ".");
 
             if (IsCookieBannerVisible(window.Handle))
             {
-                await DismissAllCookieBannersAsync(window);
-                return;
+                acceptedTotal += await DismissAllCookieBannersAsync(window);
+                // Do not leave the priority window after the first banner.
+                // Keep scanning in case Seafight renders another one later.
             }
 
             await Task.Delay(250);
         }
+
+        // Final check at the end of the 30-second window.
+        if (IsCookieBannerVisible(window.Handle))
+            acceptedTotal += await DismissAllCookieBannersAsync(window);
+
+        return acceptedTotal;
     }
 
     private static async Task<int> DismissAllCookieBannersAsync(WindowCandidate window)
