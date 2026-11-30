@@ -237,6 +237,28 @@ public static class AnkerLoginAutomationService
         }
     }
 
+
+    /// <summary>
+    /// Detects and accepts the privacy banner on the exact verified Seafight window.
+    /// The click is issued only when that window is still in the foreground.
+    /// </summary>
+    public static async Task<bool> TryAcceptPrivacyBannerAsync(WindowCandidate window)
+    {
+        if (!IsExpectedWindow(window) || GetForegroundWindow() != window.Handle)
+            return false;
+
+        if (!IsCookieBannerVisible(window.Handle))
+            return false;
+
+        if (!GetWindowRect(window.Handle, out NativeRect rect))
+            return false;
+
+        await ClickRelativeAsync(window, rect, CookieAcceptX, CookieAcceptY);
+
+        return await WaitUntilCookieBannerDismissedAsync(
+            window.Handle, TimeSpan.FromSeconds(5));
+    }
+
     private static bool IsCookieBannerVisible(IntPtr handle)
     {
         if (!GetWindowRect(handle, out NativeRect rect))
@@ -261,11 +283,10 @@ public static class AnkerLoginAutomationService
 
     private static async Task WaitForPostConnectionCookieBannersAsync(WindowCandidate window)
     {
-        const int watchMilliseconds = 10000;
+        const int watchMilliseconds = 30000;
         var timer = Stopwatch.StartNew();
 
-        // Give the connected page time to render its second privacy panel. If none
-        // appears during this short window, continue normally without delaying login.
+        // Give the connected page up to 30 seconds to render a delayed privacy panel.
         while (timer.ElapsedMilliseconds < watchMilliseconds)
         {
             if (!IsExpectedWindow(window) || GetForegroundWindow() != window.Handle)
