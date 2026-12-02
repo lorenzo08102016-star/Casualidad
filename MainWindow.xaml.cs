@@ -15,6 +15,7 @@ public partial class MainWindow : Window
 {
     private const double PlayButtonRelativeX = 0.64;
     private const double PlayButtonRelativeY = 0.105;
+    private const int MapRefreshIntervalMinutes = 25;
 
     private readonly UpdateService _updates = new();
     private readonly DispatcherTimer _watchTimer = new() { Interval = TimeSpan.FromSeconds(2) };
@@ -27,6 +28,7 @@ public partial class MainWindow : Window
     private bool _loadingWindowChoices;
     private bool _isRecovering;
     private bool _isLaunchingAnker;
+    private DateTime _nextMapRestartUtc = DateTime.MinValue;
     private WindowCandidate? _ankerLoginWindow;
     private double _expandedOverlayWidth = 650;
     private double _expandedOverlayHeight = 520;
@@ -521,7 +523,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!IsSeafightWindowIdentityValid(_mapWindow) || !IsSeafightWindowIdentityValid(_playWindow))
+        if (_playWindow is null ||
+            !IsSeafightWindowIdentityValid(_mapWindow) ||
+            !IsSeafightWindowIdentityValid(_playWindow))
         {
             MessageBox.Show("Une fenêtre a changé ou ne correspond plus au processus Seafight attendu. Actualise la liste.",
                 "Casualidad", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -529,7 +533,17 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_mapWindow.Handle == _playWindow.Handle)
+        {
+            MessageBox.Show("Sélectionne bien deux fenêtres distinctes : la carte maritime et la page avec le bouton « Jouer ». Elles ne doivent pas être la même fenêtre.",
+                "Casualidad", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+
         _hungReadings = 0;
+        _nextMapRestartUtc = AutoRecoveryCheckBox.IsChecked == true
+            ? DateTime.UtcNow.AddMinutes(MapRefreshIntervalMinutes)
+            : DateTime.MinValue;
         StartPrivacyBannerMonitoring(_playWindow, "démarrage de la surveillance Watchdog");
         _watchTimer.Start();
         StartWatchButton.IsEnabled = false;
@@ -538,17 +552,17 @@ public partial class MainWindow : Window
         MapWindowComboBox.IsEnabled = false;
         PlayWindowComboBox.IsEnabled = false;
 
-        WatchdogStatusText.Text = "Surveillance active : contrôle de la carte toutes les 2 secondes. En cas de freeze, fermeture complète puis redémarrage automatique via Anker.";
+        WatchdogStatusText.Text = "Surveillance active : contrôle de la carte toutes les 2 secondes.";
         AdrenalineStatusText.Text = _adrenalineGauge.IsAvailable
             ? "Surveillance de Poussée d'adrénaline active : déclenchement préparé à 100 %."
             : "OCR Windows indisponible : la jauge d'adrénaline ne peut pas être lue.";
         WatchdogDetailText.Text = AutoRecoveryCheckBox.IsChecked == true
-            ? "Après trois contrôles bloqués, Casualidad fermera toute la session Seafight, relancera Anker et tentera la connexion automatique."
-            : "Détection uniquement. Aucune fermeture ni reconnexion automatique tant que la récupération automatique est désactivée.";
+            ? $"En cas de blocage, seule la carte sera fermée puis relancée avec la page « Jouer » conservée. Relance préventive toutes les {MapRefreshIntervalMinutes} minutes."
+            : "Détection uniquement. Aucune fermeture ni relance automatique tant que la récupération automatique est désactivée.";
         AddLog($"Surveillance active. Carte : {_mapWindow.Title} (PID {_mapWindow.ProcessId}).");
         AddLog($"Page protégée : {_playWindow.Title} (PID {_playWindow.ProcessId}).");
         AddLog(AutoRecoveryCheckBox.IsChecked == true
-            ? "Récupération automatique activée."
+            ? $"Récupération automatique activée. Relance préventive de la carte dans {MapRefreshIntervalMinutes} minutes."
             : "Récupération automatique désactivée.");
     }
 
@@ -572,6 +586,7 @@ public partial class MainWindow : Window
         _privacyBackgroundMonitoringActive = false;
         _privacyTargetWindow = null;
         _adrenalineReadInProgress = false;
+        _nextMapRestartUtc = DateTime.MinValue;
         StartWatchButton.IsEnabled = true;
         StopWatchButton.IsEnabled = false;
         RefreshWindowsButton.IsEnabled = true;
@@ -605,31 +620,22 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (_playWindow is null || !IsSeafightWindowIdentityValid(_playWindow))
+        if (_playWindow is null || !IsSeafightWindowIdentityValid(_playWindow) ||
+            _playWindow.Handle == _mapWindow.Handle)
         {
-            // Après une récupération, Anker peut recréer la fenêtre Seafight avec un
-            // nouveau handle alors que la carte est déjà parfaitement opérationnelle.
-            // Dans ce cas, la carte actuelle est la session à surveiller : on rattache
-            // silencieusement la page Jouer à cette même fenêtre au lieu d'arrêter le Watchdog.
-            if (IsSeafightWindowIdentityValid(_mapWindow))
-            {
-                var currentWindows = WindowScanner.FindSeafightWindows();
-                var currentMap = currentWindows.FirstOrDefault(w =>
-                    w.Handle == _mapWindow.Handle &&
-                    w.ProcessId == _mapWindow.ProcessId);
+            StopMonitoring("La page « Jouer » a disparu ou sa session n'est plus valide. La carte n'a pas été fermée.");
+            WatchdogDetailText.Text = "Reconnecte la page « Jouer », puis sélectionne à nouveau les deux fenêtres avant de relancer la surveillance.";
+            AddLog("Page « Jouer » absente, expirée ou confondue avec la carte : aucune relance automatique n'a été tentée.");
+            return;
+        }
 
-                if (currentMap is not null)
-                {
-                    _mapWindow = currentMap;
-                    _playWindow = currentMap;
-                    PlayWindowComboBox.SelectedItem = _playWindow;
-                    PlayWindowDetails.Text = Describe(_playWindow);
-                    AddLog("Fenêtre « Jouer » réassociée automatiquement à la session Seafight actuelle.");
-                }
-            }
-
-            if (_playWindow is null || !IsSeafightWindowIdentityValid(_playWindow))
-                return;
+        if (AutoRecoveryCheckBox.IsChecked == true &&
+            _nextMapRestartUtc != DateTime.MinValue &&
+            DateTime.UtcNow >= _nextMapRestartUtc)
+        {
+            AddLog($"Relance préventive : {MapRefreshIntervalMinutes} minutes écoulées. Fermeture puis réouverture de la seule carte maritime.");
+            await RecoverMapAsync(scheduledRestart: true);
+            return;
         }
 
         // La jauge Poussée d'adrénaline fait maintenant partie directement de la boucle watchdog.
@@ -715,10 +721,21 @@ public partial class MainWindow : Window
             : "Impossible de cliquer automatiquement sur Poussée d'adrénaline.");
     }
 
-    private async Task RecoverMapAsync()
+    private async Task RecoverMapAsync(bool scheduledRestart = false)
     {
         if (_isRecovering)
             return;
+
+        WindowCandidate? mapToRestart = _mapWindow;
+        WindowCandidate? protectedPage = _playWindow;
+
+        if (mapToRestart is null || protectedPage is null ||
+            mapToRestart.Handle == protectedPage.Handle)
+        {
+            StopMonitoring("Récupération impossible : sélectionne deux fenêtres Seafight distinctes.");
+            AddLog("Récupération annulée : la carte et la page Jouer ne sont pas deux fenêtres distinctes.");
+            return;
+        }
 
         _isRecovering = true;
         _watchTimer.Stop();
@@ -734,138 +751,92 @@ public partial class MainWindow : Window
 
         try
         {
-            WatchdogStatusText.Text = "Blocage confirmé. Fermeture complète de Seafight…";
-            WatchdogDetailText.Text = "Nouveau mode de récupération : fermeture de la session entière puis redémarrage d'Anker et reconnexion automatique.";
-            AddLog("Début de la récupération complète : fermeture de toute la session Seafight.");
+            WatchdogStatusText.Text = scheduledRestart
+                ? "Relance préventive : fermeture de la carte maritime…"
+                : "Blocage détecté : fermeture de la carte maritime…";
+            WatchdogDetailText.Text = "La page « Jouer » reste ouverte. Aucune fermeture globale de Seafight ni relance d'Anker.";
+            AddLog(scheduledRestart
+                ? "Début de la relance préventive de la carte maritime."
+                : "Début de la récupération ciblée de la carte maritime.");
 
-            StopAllSeafightProcesses();
-            await Task.Delay(1500);
+            if (!IsSeafightWindowIdentityValid(protectedPage))
+                throw new InvalidOperationException("La page « Jouer » n'est plus valide ou sa session est déconnectée. Casualidad ne fermera pas cette fenêtre.");
 
-            string ankerPath = AnkerPathTextBox.Text.Trim();
-            if (!AnkerLauncherService.IsValidLauncherPath(ankerPath))
-                throw new InvalidOperationException("Le chemin Anker enregistré est introuvable. Sélectionne à nouveau Anker dans Casualidad.");
-
-            char[]? masterPassword = AnkerCredentialService.LoadMasterPassword();
-            if (masterPassword is null || masterPassword.Length == 0)
-                throw new InvalidOperationException("Le mot de passe principal Anker n'est pas enregistré. Enregistre-le dans Casualidad avant d'utiliser la reconnexion automatique.");
-
-            try
+            if (IsSeafightWindowIdentityValid(mapToRestart))
             {
-                WatchdogStatusText.Text = "Seafight fermé. Redémarrage d'Anker…";
-                AddLog("Lancement automatique d'Anker après fermeture complète de Seafight.");
-                AnkerLauncherService.Launch(ankerPath);
-
-                WindowCandidate? loginWindow = null;
-                for (int second = 0; second < 90; second++)
-                {
-                    var candidates = WindowScanner.FindSeafightWindows()
-                        .Where(w => w.Width >= 700 && w.Height >= 500 && w.ProcessStartTimeUtcTicks > 0)
-                        .OrderByDescending(w => (long)w.Width * w.Height);
-
-                    loginWindow = candidates.FirstOrDefault();
-                    if (loginWindow is not null)
-                        break;
-
-                    if (second > 0 && second % 15 == 0)
-                        AddLog($"En attente de la nouvelle fenêtre Seafight après Anker ({second}/90s).");
-
-                    await Task.Delay(1000);
-                }
-
-                if (loginWindow is null)
-                    throw new TimeoutException("Anker a été relancé, mais aucune nouvelle fenêtre Seafight n'a été détectée après 90 secondes.");
-
-                string accountName = AnkerAccountNameTextBox.Text.Trim();
-                if (string.IsNullOrWhiteSpace(accountName))
-                    throw new InvalidOperationException("Le nom du compte Anker est vide. Indique le compte à connecter dans Casualidad.");
-
-                bool acceptCookies = true; // En récupération automatique, toujours accepter les bandeaux de confidentialité.
-                bool clickConnect = AutoConnectAfterUnlockCheckBox.IsChecked == true;
-
-                _ankerLoginWindow = loginWindow;
-                WatchdogStatusText.Text = "Fenêtre Seafight détectée. Connexion automatique Anker…";
-                AddLog($"Fenêtre Seafight détectée (PID {loginWindow.ProcessId}). Lancement de l'auto-connexion Anker.");
-
-                await AnkerLoginAutomationService.UnlockAndConnectAsync(
-                    loginWindow,
-                    masterPassword,
-                    accountName,
-                    acceptCookies,
-                    clickConnect);
-
-                StartPrivacyBannerBackgroundMonitoring(loginWindow, "après connexion Anker");
-
-                // La connexion au compte ne lance pas toujours la carte automatiquement.
-                // Dans ce cas, le bouton « Jouer » doit encore être pressé dans la fenêtre Seafight.
-                if (clickConnect)
-                {
-                    WatchdogStatusText.Text = "Compte connecté. Lancement de la carte de jeu…";
-                    AddLog("Connexion Anker terminée. Tentative automatique de lancement de la carte.");
-
-                    if (!await LaunchGameMapAsync(loginWindow))
-                        throw new InvalidOperationException(
-                            "Le compte a bien été reconnecté, mais le bouton « Jouer » n'a pas pu être activé automatiquement.");
-
-                    AddLog("Bouton « Jouer » activé après la reconnexion. Attente du chargement de la carte…");
-                    await Task.Delay(5000);
-                }
-
-                _ankerLoginWindow = loginWindow;
-                _hungReadings = 0;
-                RefreshWindows();
-
-                var windows = WindowScanner.FindSeafightWindows();
-                _mapWindow = windows
-                    .Where(w => w.Width >= 700 && w.Height >= 500)
-                    .OrderByDescending(w => (long)w.Width * w.Height)
-                    .FirstOrDefault();
-                if (_mapWindow is null)
-                    throw new InvalidOperationException("La connexion Anker semble terminée, mais Casualidad n'a pas retrouvé la fenêtre de jeu à surveiller.");
-
-                // Après une récupération, la page « Jouer » et la carte sont dans la même
-                // fenêtre Seafight recréée par Anker. On la réassocie immédiatement afin
-                // que le Watchdog ne considère pas la page Jouer comme « absente » au tick suivant.
-                _playWindow = windows.FirstOrDefault(w => w.Handle == loginWindow.Handle) ?? _mapWindow;
-
-                MapWindowComboBox.ItemsSource = windows;
-                MapWindowComboBox.SelectedItem = _mapWindow;
-                PlayWindowComboBox.ItemsSource = windows;
-                PlayWindowComboBox.SelectedItem = _playWindow;
-                MapWindowDetails.Text = Describe(_mapWindow);
-                PlayWindowDetails.Text = Describe(_playWindow);
-
-                StartPrivacyBannerMonitoring(loginWindow, "session récupérée");
-                _watchTimer.Start();
-                StartWatchButton.IsEnabled = false;
-                StopWatchButton.IsEnabled = true;
-                RefreshWindowsButton.IsEnabled = false;
-                MapWindowComboBox.IsEnabled = false;
-                PlayWindowComboBox.IsEnabled = true;
-
-                WatchdogStatusText.Text = "Récupération réussie : Anker a relancé Seafight et la connexion automatique est terminée.";
-                WatchdogDetailText.Text = $"Nouvelle session surveillée : PID {_mapWindow.ProcessId}.";
-                AddLog($"Récupération complète réussie. Nouvelle session Seafight PID {_mapWindow.ProcessId}. Surveillance relancée.");
+                bool closed = await CloseOnlyMapWindowAsync(mapToRestart, protectedPage);
+                if (!closed)
+                    throw new InvalidOperationException(
+                        "Casualidad n'a pas pu fermer uniquement la fenêtre de la carte sans risquer de fermer la page « Jouer ». La page protégée a été conservée.");
             }
-            finally
+            else if (IsOriginalMapGoneOrExited(mapToRestart))
             {
-                Array.Clear(masterPassword, 0, masterPassword.Length);
+                AddLog("La fenêtre de la carte était déjà fermée ou avait crashé.");
             }
+            else
+            {
+                throw new InvalidOperationException("L'identité de la fenêtre carte a changé. Fermeture annulée par sécurité.");
+            }
+
+            if (!IsSeafightWindowIdentityValid(protectedPage))
+                throw new InvalidOperationException("La page « Jouer » s'est fermée pendant la fermeture de la carte. Aucune autre action n'a été envoyée.");
+
+            WatchdogStatusText.Text = "Carte fermée. Activation du bouton « Jouer »…";
+            AddLog("Page « Jouer » conservée. Activation du bouton avec la méthode de clic déjà configurée.");
+
+            if (!await LaunchGameMapAsync(protectedPage))
+                throw new InvalidOperationException(
+                    "La page « Jouer » est toujours présente, mais le clic sur « Jouer » n'a pas pu être effectué.");
+
+            WatchdogStatusText.Text = "Bouton « Jouer » activé. Attente de la nouvelle carte…";
+            WindowCandidate? replacement = await WaitForReplacementMapWindowAsync(
+                protectedPage, TimeSpan.FromSeconds(90));
+
+            if (replacement is null)
+                throw new TimeoutException(
+                    "Aucune nouvelle fenêtre de carte n'a été détectée après le clic sur « Jouer ». La session de la page arrière-plan a peut-être expiré. Vérifie la page « Jouer » avant de relancer la surveillance.");
+
+            if (!IsSeafightWindowIdentityValid(protectedPage))
+                throw new InvalidOperationException("La page « Jouer » a disparu pendant le chargement de la carte.");
+
+            _ankerLoginWindow = protectedPage;
+            RefreshWindowChoicesAndSelect(replacement, protectedPage);
+            _hungReadings = 0;
+            _nextMapRestartUtc = AutoRecoveryCheckBox.IsChecked == true
+                ? DateTime.UtcNow.AddMinutes(MapRefreshIntervalMinutes)
+                : DateTime.MinValue;
+
+            StartPrivacyBannerMonitoring(protectedPage, "après relance de la carte maritime");
+            _watchTimer.Start();
+            StartWatchButton.IsEnabled = false;
+            StopWatchButton.IsEnabled = true;
+            RefreshWindowsButton.IsEnabled = false;
+            MapWindowComboBox.IsEnabled = false;
+            PlayWindowComboBox.IsEnabled = false;
+
+            WatchdogStatusText.Text = scheduledRestart
+                ? "Relance préventive réussie : la carte maritime a redémarré."
+                : "Récupération réussie : la carte maritime a redémarré.";
+            WatchdogDetailText.Text = $"Page « Jouer » conservée (PID {protectedPage.ProcessId}). Nouvelle carte détectée (PID {_mapWindow!.ProcessId}).";
+            AddLog($"Carte relancée avec succès. Page « Jouer » conservée (PID {protectedPage.ProcessId}), nouvelle carte PID {_mapWindow.ProcessId}.");
+            if (_nextMapRestartUtc != DateTime.MinValue)
+                AddLog($"Prochaine relance préventive dans {MapRefreshIntervalMinutes} minutes.");
         }
         catch (Exception ex)
         {
-            StopMonitoring("Récupération complète interrompue.");
+            StopMonitoring("Relance de la carte interrompue.");
             WatchdogDetailText.Text = ex.Message;
-            AddLog("ERREUR de récupération complète : " + ex.Message);
+            AddLog("ERREUR de relance ciblée : " + ex.Message);
             MessageBox.Show(
-                ex.Message + "\\n\\nCasualidad n'a pas continué à envoyer d'actions après l'échec.",
-                "Casualidad - Récupération complète", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ex.Message + Environment.NewLine + Environment.NewLine +
+                "Casualidad n'a pas fermé la page « Jouer » et n'a pas continué après l'échec.",
+                "Casualidad - Relance de la carte", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally
         {
             _isRecovering = false;
         }
     }
-
 
     private void StartPrivacyBannerMonitoring(WindowCandidate? window, string reason)
     {
@@ -1068,98 +1039,128 @@ public partial class MainWindow : Window
         }
     }
 
-    private static async Task<bool> StopOnlyMapProcessAsync(
+    private static async Task<bool> CloseOnlyMapWindowAsync(
         WindowCandidate map, WindowCandidate protectedPage)
     {
-        if (map.ProcessId == protectedPage.ProcessId)
+        if (map.Handle == protectedPage.Handle ||
+            !IsSeafightWindowIdentityValid(protectedPage))
             return false;
 
-        if (!IsSeafightWindowIdentityValid(protectedPage))
+        // Un crash peut déjà avoir détruit le HWND de la carte : dans ce cas,
+        // il n'y a rien à fermer et la page Jouer reste intacte.
+        if (!WindowScanner.IsWindow(map.Handle))
+            return true;
+
+        if (!IsSeafightWindowIdentityValid(map) ||
+            !WindowScanner.TryGetWindowProcessId(map.Handle, out int currentPid) ||
+            currentPid != map.ProcessId)
+            return false;
+
+        AddLog($"Fermeture de la seule fenêtre carte (HWND {map.Handle}, PID {map.ProcessId}).");
+        WindowScanner.TryPostClose(map.Handle);
+
+        if (await WaitForWindowCloseAsync(map.Handle, protectedPage, 3500))
+            return true;
+
+        // Dernier recours : on ne termine le processus que s'il est différent
+        // du processus de la page Jouer. Si les deux fenêtres partagent le même
+        // processus, tuer le processus fermerait aussi la page protégée.
+        if (!IsSeafightWindowIdentityValid(protectedPage) ||
+            map.ProcessId == protectedPage.ProcessId)
             return false;
 
         try
         {
             using Process mapProcess = Process.GetProcessById(map.ProcessId);
             if (mapProcess.HasExited)
-                return true;
+                return !WindowScanner.IsWindow(map.Handle);
 
-            if (!mapProcess.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase))
-                return false;
-
-            if (map.ProcessStartTimeUtcTicks > 0 &&
+            if (!mapProcess.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase) ||
+                map.ProcessStartTimeUtcTicks <= 0 ||
                 mapProcess.StartTime.ToUniversalTime().Ticks != map.ProcessStartTimeUtcTicks)
                 return false;
 
-            if (WindowScanner.IsWindow(map.Handle) &&
-                WindowScanner.TryGetWindowProcessId(map.Handle, out int windowPid) &&
-                windowPid == map.ProcessId)
-            {
-                WindowScanner.TryPostClose(map.Handle);
-            }
-
-            if (await WaitForProcessExitAsync(map.ProcessId, 2500))
-                return true;
-
-            // Last resort: terminate this exact Seafight PID only.
-            // The protected Play page has already been verified to use a different PID.
             if (!IsSeafightWindowIdentityValid(protectedPage))
                 return false;
 
-            using Process stillSameMap = Process.GetProcessById(map.ProcessId);
-            if (stillSameMap.HasExited)
-                return true;
+            AddLog($"La fenêtre carte ne répond pas à WM_CLOSE. Arrêt forcé du processus carte PID {map.ProcessId} (PID protégé : {protectedPage.ProcessId}).");
+            mapProcess.Kill();
 
-            if (!stillSameMap.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase))
-                return false;
+            var timer = System.Diagnostics.Stopwatch.StartNew();
+            while (timer.Elapsed < TimeSpan.FromSeconds(8))
+            {
+                if (!WindowScanner.IsWindow(map.Handle))
+                    return IsSeafightWindowIdentityValid(protectedPage);
 
-            if (map.ProcessStartTimeUtcTicks > 0 &&
-                stillSameMap.StartTime.ToUniversalTime().Ticks != map.ProcessStartTimeUtcTicks)
-                return false;
+                if (!IsSeafightWindowIdentityValid(protectedPage))
+                    return false;
 
-            if (map.ProcessId == protectedPage.ProcessId)
-                return false;
+                await Task.Delay(200);
+            }
 
-            stillSameMap.Kill();
-            return await WaitForProcessExitAsync(map.ProcessId, 8000);
+            return !WindowScanner.IsWindow(map.Handle) &&
+                   IsSeafightWindowIdentityValid(protectedPage);
         }
         catch (ArgumentException)
         {
-            return true;
+            return !WindowScanner.IsWindow(map.Handle) &&
+                   IsSeafightWindowIdentityValid(protectedPage);
         }
-        catch
+        catch (Exception ex)
         {
+            AddLog("Arrêt forcé de la carte impossible : " + ex.Message);
             return false;
         }
     }
 
-    private static async Task<bool> WaitForProcessExitAsync(int processId, int timeoutMilliseconds)
+    private static async Task<bool> WaitForWindowCloseAsync(
+        IntPtr mapHandle, WindowCandidate protectedPage, int timeoutMilliseconds)
     {
-        var timer = Stopwatch.StartNew();
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+
         while (timer.ElapsedMilliseconds < timeoutMilliseconds)
         {
-            try
-            {
-                using Process process = Process.GetProcessById(processId);
-                if (process.HasExited)
-                    return true;
-            }
-            catch (ArgumentException)
-            {
-                return true;
-            }
+            if (!WindowScanner.IsWindow(mapHandle))
+                return IsSeafightWindowIdentityValid(protectedPage);
 
-            await Task.Delay(200);
+            if (!IsSeafightWindowIdentityValid(protectedPage))
+                return false;
+
+            await Task.Delay(150);
         }
 
-        try
+        return !WindowScanner.IsWindow(mapHandle) &&
+               IsSeafightWindowIdentityValid(protectedPage);
+    }
+
+    private static async Task<WindowCandidate?> WaitForReplacementMapWindowAsync(
+        WindowCandidate protectedPage, TimeSpan timeout)
+    {
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+
+        while (timer.Elapsed < timeout)
         {
-            using Process process = Process.GetProcessById(processId);
-            return process.HasExited;
+            if (!IsSeafightWindowIdentityValid(protectedPage))
+                return null;
+
+            WindowCandidate? replacement = WindowScanner.FindSeafightWindows()
+                .Where(w =>
+                    w.Handle != protectedPage.Handle &&
+                    w.ProcessName.Equals("Seafight", StringComparison.OrdinalIgnoreCase) &&
+                    w.ProcessStartTimeUtcTicks > 0 &&
+                    w.Width >= 700 &&
+                    w.Height >= 500)
+                .Where(IsSeafightWindowIdentityValid)
+                .OrderByDescending(w => (long)w.Width * w.Height)
+                .FirstOrDefault();
+
+            if (replacement is not null)
+                return replacement;
+
+            await Task.Delay(1000);
         }
-        catch (ArgumentException)
-        {
-            return true;
-        }
+
+        return null;
     }
 
     private void RefreshWindowChoicesAndSelect(
