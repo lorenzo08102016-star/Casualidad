@@ -284,7 +284,7 @@
                   Foreground="#FFFFFF" FontSize="14" FontWeight="SemiBold">
          Récupérer automatiquement après un blocage confirmé
         </CheckBox>
-        <TextBlock Text="Casualidad fermera uniquement le processus de la carte sélectionnée, gardera la page Jouer ouverte, cliquera sur Jouer et attendra le retour de la carte."
+        <TextBlock Text="Casualidad ferme uniquement la fenêtre de la carte, conserve la page Jouer, puis relance la carte. Avec cette option activée, un cycle préventif est lancé toutes les 25 minutes."
                    Foreground="#D4E5E2" FontSize="12" TextWrapping="Wrap" Margin="0,7,0,0"/>
        </StackPanel>
       </Border>
