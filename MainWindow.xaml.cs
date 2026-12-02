@@ -1039,7 +1039,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private static async Task<bool> CloseOnlyMapWindowAsync(
+    private async Task<bool> CloseOnlyMapWindowAsync(
         WindowCandidate map, WindowCandidate protectedPage)
     {
         if (map.Handle == protectedPage.Handle ||
