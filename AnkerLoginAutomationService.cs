@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
+using System.Windows;
 using System.Windows.Automation;
 
 namespace Casualidad;
@@ -175,6 +176,39 @@ public static class AnkerLoginAutomationService
                     window, TimeSpan.FromSeconds(15), "au démarrage");
                 if (acceptedBanners > 0)
                     await Task.Delay(500);
+            }
+
+            // Seafight now presents an hCaptcha human-verification checkbox before login.
+            // The user must complete this step manually; Casualidad only resumes afterward.
+            if (clickConnect)
+            {
+                MessageBoxResult verification = MessageBox.Show(
+                    "Seafight demande maintenant une vérification « Je suis un humain »." +
+                    Environment.NewLine + Environment.NewLine +
+                    "Dans la fenêtre Seafight, clique toi-même sur la case hCaptcha." +
+                    Environment.NewLine +
+                    "Une fois la case cochée, clique sur OK ici : Casualidad reprendra alors la connexion automatiquement." +
+                    Environment.NewLine + Environment.NewLine +
+                    "Casualidad ne clique pas et ne résout pas le contrôle à ta place.",
+                    "Vérification humaine Seafight",
+                    MessageBoxButton.OKCancel,
+                    MessageBoxImage.Information);
+
+                if (verification != MessageBoxResult.OK)
+                    throw new OperationCanceledException(
+                        "Connexion mise en pause : la vérification humaine Seafight n'a pas été confirmée.");
+
+                if (!IsExpectedWindow(window))
+                    throw new InvalidOperationException(
+                        "La fenêtre Seafight a changé pendant la vérification humaine. Relance la connexion.");
+
+                ShowWindow(window.Handle, SwRestore);
+                SetForegroundWindow(window.Handle);
+                await Task.Delay(350);
+
+                if (GetForegroundWindow() != window.Handle || !IsExpectedWindow(window))
+                    throw new InvalidOperationException(
+                        "Impossible de reprendre la bonne fenêtre Seafight après la vérification humaine.");
             }
 
             if (!GetWindowRect(window.Handle, out rect))
