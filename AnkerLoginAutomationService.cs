@@ -20,9 +20,6 @@ public static class AnkerLoginAutomationService
     private const int SwRestore = 9;
     private const uint MouseLeftDown = 0x0002;
     private const uint MouseLeftUp = 0x0004;
-    private const uint InputKeyboard = 1;
-    private const uint KeyEventUnicode = 0x0004;
-    private const uint KeyEventKeyUp = 0x0002;
 
     // Relative to the outer Seafight window; calibrated against the supplied screenshots.
     private const double CookieAcceptX = 0.905;
@@ -31,10 +28,6 @@ public static class AnkerLoginAutomationService
     private const double UsernameFieldY = 0.43;
     private const double SavedAccountX = 0.17;
     private const double SavedAccountY = 0.467;
-    private const double PasswordFieldX = 0.51;
-    private const double PasswordFieldY = 0.522;
-    private const double UnlockButtonX = 0.575;
-    private const double UnlockButtonY = 0.65;
     private const double LoginButtonX = 0.505;
     private const double LoginButtonY = 0.62;
 
@@ -52,41 +45,6 @@ public static class AnkerLoginAutomationService
     {
         public int X;
         public int Y;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct KeyboardInput
-    {
-        public ushort VirtualKey;
-        public ushort ScanCode;
-        public uint Flags;
-        public uint Time;
-        public UIntPtr ExtraInfo;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MouseInput
-    {
-        public int DeltaX;
-        public int DeltaY;
-        public uint MouseData;
-        public uint Flags;
-        public uint Time;
-        public UIntPtr ExtraInfo;
-    }
-
-    [StructLayout(LayoutKind.Explicit)]
-    private struct InputUnion
-    {
-        [FieldOffset(0)] public MouseInput Mouse;
-        [FieldOffset(0)] public KeyboardInput Keyboard;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct NativeInput
-    {
-        public uint Type;
-        public InputUnion Data;
     }
 
     [DllImport("user32.dll")]
@@ -125,9 +83,6 @@ public static class AnkerLoginAutomationService
     [DllImport("user32.dll")]
     private static extern void mouse_event(uint flags, uint dx, uint dy, uint data, UIntPtr extraInfo);
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern uint SendInput(uint inputCount, NativeInput[] inputs, int size);
-
     [DllImport("user32.dll")]
     private static extern IntPtr GetDC(IntPtr hWnd);
 
@@ -137,18 +92,14 @@ public static class AnkerLoginAutomationService
     [DllImport("gdi32.dll")]
     private static extern uint GetPixel(IntPtr hdc, int x, int y);
 
-    public static async Task UnlockAndConnectAsync(
+    public static async Task SelectAccountAndConnectAsync(
         WindowCandidate window,
-        char[] masterPassword,
         string accountName,
         bool acceptCookies,
         bool clickConnect)
     {
-        if (masterPassword is null || masterPassword.Length == 0)
-            throw new ArgumentException("Aucun mot de passe principal Anker enregistré.", nameof(masterPassword));
-
         if (string.IsNullOrWhiteSpace(accountName))
-            throw new ArgumentException("Indique le nom du compte à sélectionner dans le coffre Anker.", nameof(accountName));
+            throw new ArgumentException("Indique le nom du compte à sélectionner dans Mes identifiants.", nameof(accountName));
 
         if (!IsExpectedWindow(window))
             throw new InvalidOperationException("La fenêtre Seafight détectée a changé ou n'est plus disponible. Relance Anker depuis Casualidad.");
@@ -158,7 +109,7 @@ public static class AnkerLoginAutomationService
         await Task.Delay(500);
 
         if (GetForegroundWindow() != window.Handle || !IsExpectedWindow(window))
-            throw new InvalidOperationException("Impossible d'activer la bonne fenêtre Seafight. Aucun clic ni mot de passe n'a été envoyé.");
+            throw new InvalidOperationException("Impossible d'activer la bonne fenêtre Seafight. Aucun clic n'a été envoyé.");
 
         if (!GetWindowRect(window.Handle, out NativeRect rect))
             throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de lire la taille de la fenêtre Seafight.");
@@ -181,16 +132,15 @@ public static class AnkerLoginAutomationService
                     await Task.Delay(500);
             }
 
-            // Seafight now presents an hCaptcha human-verification checkbox before login.
-            // The user must complete this step manually; Casualidad only resumes afterward.
+            // hCaptcha remains a manual human-verification step.
             if (clickConnect)
             {
                 MessageBoxResult verification = MessageBox.Show(
-                    "Seafight demande maintenant une vérification « Je suis un humain »." +
+                    "Seafight peut demander une vérification « Je suis un humain »." +
                     Environment.NewLine + Environment.NewLine +
-                    "Dans la fenêtre Seafight, clique toi-même sur la case hCaptcha." +
+                    "Dans la fenêtre Seafight, termine toi-même la vérification si elle apparaît." +
                     Environment.NewLine +
-                    "Une fois la case cochée, clique sur OK ici : Casualidad reprendra alors la connexion automatiquement." +
+                    "Une fois terminée (ou si aucune vérification n'est affichée), clique sur OK ici pour reprendre la connexion." +
                     Environment.NewLine + Environment.NewLine +
                     "Casualidad ne clique pas et ne résout pas le contrôle à ta place.",
                     "Vérification humaine Seafight",
@@ -215,14 +165,12 @@ public static class AnkerLoginAutomationService
             }
 
             if (!GetWindowRect(window.Handle, out rect))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la fenêtre Seafight.");
+                throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la fenêtre Seafight avant la sélection du compte.");
 
-            // Clicking Username opens Anker's saved-credentials vault.
+            // Keep the existing Anker flow: open Username, then select the named saved account.
             await ClickRelativeAsync(window, rect, UsernameFieldX, UsernameFieldY);
             await Task.Delay(500);
 
-            // Try the named account in the accessibility tree first; use the saved row
-            // position only if the embedded web client does not expose accessible text.
             bool accountClicked = TryClickAccessibleText(window.Handle, accountName);
             if (!accountClicked)
             {
@@ -232,40 +180,18 @@ public static class AnkerLoginAutomationService
                 await ClickRelativeAsync(window, rect, SavedAccountX, SavedAccountY);
             }
 
-            bool masterPromptDetected = await WaitForMasterPasswordPromptAsync(
-                window.Handle, TimeSpan.FromSeconds(7));
-
-            if (!masterPromptDetected)
-                throw new InvalidOperationException(
-                    "Le compte « " + accountName + " » a été ciblé, mais la fenêtre « Mot de passe principal » n'a pas été détectée. Vérifie que le compte apparaît bien dans « Mes identifiants » et que la fenêtre Anker est au premier plan. Aucun mot de passe n'a été saisi.");
-
-            if (!GetWindowRect(window.Handle, out rect))
-                throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la fenêtre du coffre Anker.");
-
-            await ClickRelativeAsync(window, rect, PasswordFieldX, PasswordFieldY);
-            await Task.Delay(120);
-            SendUnicodeText(masterPassword);
-            await Task.Delay(250);
-
-            if (!IsExpectedWindow(window) || GetForegroundWindow() != window.Handle)
-                throw new InvalidOperationException("La fenêtre Seafight a changé pendant la saisie. Aucune validation n'a été envoyée.");
-
-            await ClickRelativeAsync(window, rect, UnlockButtonX, UnlockButtonY);
-            await Task.Delay(2200);
+            // Allow Anker to fill the username/password fields after the saved account is selected.
+            await Task.Delay(900);
 
             if (clickConnect)
             {
                 if (!IsExpectedWindow(window) || GetForegroundWindow() != window.Handle)
-                    throw new InvalidOperationException("La fenêtre Seafight a changé après le déverrouillage. Le bouton Connexion n'a pas été cliqué.");
+                    throw new InvalidOperationException("La fenêtre Seafight a changé après la sélection du compte. Le bouton Connexion n'a pas été cliqué.");
 
                 if (!GetWindowRect(window.Handle, out NativeRect refreshedRect))
-                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la fenêtre Seafight.");
+                    throw new Win32Exception(Marshal.GetLastWin32Error(), "Impossible de relire la fenêtre Seafight avant le clic sur Connexion.");
 
                 await ClickRelativeAsync(window, refreshedRect, LoginButtonX, LoginButtonY);
-
-                // After the account connection, Seafight can render a second privacy
-                // banner a little later than the first one. Watch briefly for it and
-                // process any additional banners before declaring auto-login complete.
                 await WaitForPostConnectionCookieBannersAsync(window);
             }
         }
@@ -429,46 +355,6 @@ public static class AnkerLoginAutomationService
         return !IsCookieBannerVisible(handle);
     }
 
-    private static bool IsMasterPasswordPromptVisible(IntPtr handle)
-    {
-        if (!GetWindowRect(handle, out NativeRect rect))
-            return false;
-
-        int width = rect.Right - rect.Left;
-        int height = rect.Bottom - rect.Top;
-        if (width < 700 || height < 500)
-            return false;
-
-        // The Anker master-password dialog in the supplied screenshots
-        // has a light input field near the centre and a dark header above it.
-        uint input = ReadScreenPixel(
-            rect.Left + (int)Math.Round(width * PasswordFieldX),
-            rect.Top + (int)Math.Round(height * PasswordFieldY));
-        uint header = ReadScreenPixel(
-            rect.Left + (int)Math.Round(width * 0.50),
-            rect.Top + (int)Math.Round(height * 0.42));
-
-        return IsNearWhite(input) && IsDark(header);
-    }
-
-    private static async Task<bool> WaitForMasterPasswordPromptAsync(IntPtr handle, TimeSpan timeout)
-    {
-        var timer = Stopwatch.StartNew();
-        while (timer.Elapsed < timeout)
-        {
-            if (!IsWindow(handle))
-                return false;
-
-            if (ContainsAccessibleText(handle, "Mot de passe principal") ||
-                IsMasterPasswordPromptVisible(handle))
-                return true;
-
-            await Task.Delay(250);
-        }
-
-        return false;
-    }
-
     private static uint ReadScreenPixel(int x, int y)
     {
         IntPtr hdc = GetDC(IntPtr.Zero);
@@ -505,17 +391,6 @@ public static class AnkerLoginAutomationService
         int green = (int)((color >> 8) & 0xFF);
         int blue = (int)((color >> 16) & 0xFF);
         return red <= 80 && green >= 65 && green <= 165 && blue >= 130;
-    }
-
-    private static bool IsDark(uint color)
-    {
-        if (color == 0xFFFFFFFF)
-            return false;
-
-        int red = (int)(color & 0xFF);
-        int green = (int)((color >> 8) & 0xFF);
-        int blue = (int)((color >> 16) & 0xFF);
-        return red < 70 && green < 70 && blue < 70;
     }
 
     private static bool ContainsAccessibleText(IntPtr handle, string expectedText) =>
@@ -623,45 +498,6 @@ public static class AnkerLoginAutomationService
         await Task.Delay(60);
         mouse_event(MouseLeftUp, 0, 0, 0, UIntPtr.Zero);
         await Task.Delay(140);
-    }
-
-    private static void SendUnicodeText(char[] text)
-    {
-        var inputs = new NativeInput[text.Length * 2];
-        int index = 0;
-
-        foreach (char character in text)
-        {
-            inputs[index++] = new NativeInput
-            {
-                Type = InputKeyboard,
-                Data = new InputUnion
-                {
-                    Keyboard = new KeyboardInput
-                    {
-                        ScanCode = character,
-                        Flags = KeyEventUnicode
-                    }
-                }
-            };
-
-            inputs[index++] = new NativeInput
-            {
-                Type = InputKeyboard,
-                Data = new InputUnion
-                {
-                    Keyboard = new KeyboardInput
-                    {
-                        ScanCode = character,
-                        Flags = KeyEventUnicode | KeyEventKeyUp
-                    }
-                }
-            };
-        }
-
-        uint sent = SendInput((uint)inputs.Length, inputs, Marshal.SizeOf<NativeInput>());
-        if (sent != (uint)inputs.Length)
-            throw new Win32Exception(Marshal.GetLastWin32Error(), "Windows n'a pas pu saisir tout le mot de passe dans la fenêtre Anker.");
     }
 
     private static bool IsExpectedWindow(WindowCandidate expected)

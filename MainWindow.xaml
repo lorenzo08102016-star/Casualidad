@@ -139,7 +139,7 @@
       <StackPanel Margin="8">
        <StackPanel Margin="16,16,16,14">
         <TextBlock Text="LANCEMENT ANKER" FontSize="23" FontWeight="Bold" Foreground="White"/>
-        <TextBlock Text="Lance Anker depuis Casualidad, puis sélectionne ton compte enregistré dans Seafight. Lorsque la fenêtre « Mot de passe principal » apparaît, Casualidad peut saisir le mot de passe mémorisé et valider la connexion."
+        <TextBlock Text="Lance Anker depuis Casualidad, puis laisse Casualidad ouvrir « Mes identifiants », sélectionner le compte indiqué et cliquer sur CONNEXION. Le code principal du coffre n'est plus demandé ni enregistré."
                    Foreground="#D5DCE7" FontSize="14" TextWrapping="Wrap" Margin="0,9,0,0"/>
        </StackPanel>
 
@@ -164,26 +164,9 @@
        <Border Background="#202A32" BorderBrush="#637084" BorderThickness="1"
                CornerRadius="10" Padding="16" Margin="8,0,8,12">
         <StackPanel>
-         <TextBlock Text="SÉCURITÉ ANKER" Foreground="#70E0D0" FontSize="15" FontWeight="Bold"/>
-         <TextBlock Text="Mot de passe principal Anker"
+         <TextBlock Text="SÉLECTION DU COMPTE ANKER" Foreground="#70E0D0" FontSize="15" FontWeight="Bold"/>
+         <TextBlock Text="Nom du compte à sélectionner dans « Mes identifiants »"
                     Foreground="#EDF2F7" FontSize="13" FontWeight="SemiBold" Margin="0,8,0,6"/>
-         <PasswordBox x:Name="AnkerMasterPasswordBox" Height="38"
-                      Background="#F4F6FA" Foreground="#101722"
-                      BorderBrush="#718096" Padding="9,5"
-                      VerticalContentAlignment="Center"/>
-         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-          <Button Content="ENREGISTRER SUR CE PC" Click="SaveAnkerMasterPassword_Click"
-                  Background="#176B60" BorderBrush="#36C7B0"/>
-          <Button Content="EFFACER" Click="ClearAnkerMasterPassword_Click"
-                  Background="#7A3434" BorderBrush="#C96A6A"/>
-         </StackPanel>
-         <TextBlock x:Name="AnkerMasterPasswordStatusText"
-                    Text="Aucun mot de passe principal enregistré."
-                    Foreground="#C1CAD8" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
-         <TextBlock Text="Le mot de passe est chiffré par Windows (DPAPI), lié à ta session Windows. Il n'est jamais écrit en clair dans le dossier de l'application ni envoyé sur GitHub."
-                    Foreground="#98A7B7" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
-         <TextBlock Text="Compte à sélectionner dans le coffre Anker"
-                    Foreground="#EDF2F7" FontSize="13" FontWeight="SemiBold" Margin="0,12,0,6"/>
          <TextBox x:Name="AnkerAccountNameTextBox" Text="teqtwayee" Height="36"
                   Background="#F4F6FA" Foreground="#101722" BorderBrush="#718096"
                   VerticalContentAlignment="Center" Padding="9,5"/>
@@ -191,15 +174,15 @@
                    Foreground="#EDF2F7" FontSize="13" Margin="0,12,0,0">
           Cliquer automatiquement sur J'ACCEPTE si la bannière de confidentialité est détectée
          </CheckBox>
-         <CheckBox x:Name="AutoConnectAfterUnlockCheckBox" IsChecked="True"
+         <CheckBox x:Name="AutoConnectAfterAccountSelectCheckBox" IsChecked="True"
                    Foreground="#EDF2F7" FontSize="13" Margin="0,8,0,0">
-          Cliquer automatiquement sur CONNEXION après le déverrouillage
+          Cliquer automatiquement sur CONNEXION après sélection du compte
          </CheckBox>
-         <Button x:Name="UnlockAnkerButton" Content="OUVRIR LE COFFRE ET CONNECTER"
-                 Click="UnlockAnker_Click" IsEnabled="False"
+         <Button x:Name="SelectAccountConnectButton" Content="SÉLECTIONNER LE COMPTE ET CONNECTER"
+                 Click="SelectAccountConnect_Click" IsEnabled="False"
                  Background="#176B60" BorderBrush="#36C7B0"
                  HorizontalAlignment="Left" Padding="22,11" Margin="0,12,0,0"/>
-         <TextBlock Text="Casualidad clique dans Username, ouvre « Mes identifiants », choisit le compte indiqué, puis déverrouille le coffre. La bannière de cookies est acceptée automatiquement uniquement si son bouton est détecté ; sinon, choisis-la manuellement."
+         <TextBlock Text="Casualidad clique dans Username, ouvre « Mes identifiants », choisit le compte indiqué, puis clique sur CONNEXION. Aucun code principal du coffre n'est saisi ni conservé."
                     Foreground="#C1CAD8" FontSize="12" TextWrapping="Wrap" Margin="0,10,0,0"/>
         </StackPanel>
        </Border>

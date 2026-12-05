@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.IO;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -50,7 +51,8 @@ public partial class MainWindow : Window
         _privacyBannerTimer.Tick += PrivacyBannerTimer_Tick;
         UpdateStatusText.Text = "Prêt.";
         LoadAnkerPath();
-        LoadAnkerMasterPasswordState();
+        if (DeleteLegacyVaultCodeFile())
+            AddLog("Ancien code du coffre Anker local supprimé : il n'est plus utilisé.");
         AddLog("Casualidad démarré.");
     }
 
@@ -227,72 +229,6 @@ public partial class MainWindow : Window
         }
     }
 
-    private void LoadAnkerMasterPasswordState()
-    {
-        if (!AnkerCredentialService.HasSavedMasterPassword)
-        {
-            AnkerMasterPasswordStatusText.Text = "Aucun mot de passe principal enregistré.";
-            UnlockAnkerButton.IsEnabled = false;
-            return;
-        }
-
-        char[]? test = AnkerCredentialService.LoadMasterPassword();
-        if (test is null)
-        {
-            AnkerMasterPasswordStatusText.Text = "Le mot de passe enregistré ne peut pas être déchiffré avec cette session Windows. Saisis-le à nouveau.";
-            UnlockAnkerButton.IsEnabled = false;
-            return;
-        }
-
-        Array.Clear(test, 0, test.Length);
-        AnkerMasterPasswordStatusText.Text = "Mot de passe principal enregistré et protégé par Windows sur cet appareil.";
-        UnlockAnkerButton.IsEnabled = _ankerLoginWindow is not null;
-    }
-
-    private void SaveAnkerMasterPassword_Click(object sender, RoutedEventArgs e)
-    {
-        string password = AnkerMasterPasswordBox.Password;
-        if (string.IsNullOrEmpty(password))
-        {
-            MessageBox.Show("Saisis le mot de passe principal Anker avant de l'enregistrer.",
-                "Casualidad - Anker", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
-
-        try
-        {
-            AnkerCredentialService.SaveMasterPassword(password);
-            AnkerMasterPasswordBox.Clear();
-            LoadAnkerMasterPasswordState();
-            AnkerStatusText.Text = "Mot de passe principal enregistré localement. Il est chiffré par Windows.";
-            AddLog("Mot de passe principal Anker enregistré dans le stockage DPAPI local.");
-        }
-        catch (Exception ex)
-        {
-            AnkerMasterPasswordStatusText.Text = "Impossible d'enregistrer le mot de passe principal.";
-            MessageBox.Show(ex.Message, "Casualidad - Anker",
-                MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
-
-    private void ClearAnkerMasterPassword_Click(object sender, RoutedEventArgs e)
-    {
-        try
-        {
-            AnkerCredentialService.DeleteMasterPassword();
-            AnkerMasterPasswordBox.Clear();
-            UnlockAnkerButton.IsEnabled = false;
-            AnkerMasterPasswordStatusText.Text = "Mot de passe principal supprimé de cet appareil.";
-            AnkerStatusText.Text = "Le stockage local du mot de passe Anker a été effacé.";
-            AddLog("Mot de passe principal Anker supprimé du stockage local.");
-        }
-        catch (Exception ex)
-        {
-            MessageBox.Show(ex.Message, "Casualidad - Anker",
-                MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-    }
-
     private void ChooseAnker_Click(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
@@ -336,7 +272,7 @@ public partial class MainWindow : Window
 
         _isLaunchingAnker = true;
         LaunchAnkerButton.IsEnabled = false;
-        UnlockAnkerButton.IsEnabled = false;
+        SelectAccountConnectButton.IsEnabled = false;
         _ankerLoginWindow = null;
 
         try
@@ -379,15 +315,8 @@ public partial class MainWindow : Window
             }
 
             StartPrivacyBannerMonitoring(_ankerLoginWindow, "démarrage de la fenêtre Seafight");
-            char[]? savedPassword = AnkerCredentialService.LoadMasterPassword();
-            bool hasPassword = savedPassword is not null && savedPassword.Length > 0;
-            if (savedPassword is not null)
-                Array.Clear(savedPassword, 0, savedPassword.Length);
-
-            UnlockAnkerButton.IsEnabled = hasPassword;
-            AnkerStatusText.Text = hasPassword
-                ? "Fenêtre Seafight détectée. Clique sur OUVRIR LE COFFRE ET CONNECTER : Casualidad tentera d'accepter la bannière détectée, ouvrira Username et choisira le compte indiqué."
-                : "Fenêtre Seafight détectée. Enregistre d'abord ton mot de passe principal Anker dans la zone Sécurité Anker.";
+            SelectAccountConnectButton.IsEnabled = true;
+            AnkerStatusText.Text = "Fenêtre Seafight détectée. Clique sur SÉLECTIONNER LE COMPTE ET CONNECTER : Casualidad ouvrira Mes identifiants et choisira le compte indiqué.";
             AddLog($"Fenêtre Seafight Anker détectée (PID {_ankerLoginWindow.ProcessId}).");
         }
         catch (Exception ex)
@@ -403,66 +332,82 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void UnlockAnker_Click(object sender, RoutedEventArgs e)
+    private async void SelectAccountConnect_Click(object sender, RoutedEventArgs e)
     {
-        if (_ankerLoginWindow is null)
+        if (_ankerLoginWindow is null || !IsSeafightWindowIdentityValid(_ankerLoginWindow))
         {
-            MessageBox.Show("Lance Anker depuis Casualidad avant d'utiliser le déverrouillage automatique.",
+            MessageBox.Show("Lance Anker depuis Casualidad et vérifie que la page Seafight est ouverte.",
                 "Casualidad - Anker", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        char[]? masterPassword = AnkerCredentialService.LoadMasterPassword();
-        if (masterPassword is null || masterPassword.Length == 0)
+        string accountName = AnkerAccountNameTextBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(accountName))
         {
-            if (masterPassword is not null)
-                Array.Clear(masterPassword, 0, masterPassword.Length);
-
-            LoadAnkerMasterPasswordState();
-            MessageBox.Show("Le mot de passe principal Anker n'est pas disponible. Enregistre-le à nouveau.",
-                "Casualidad - Anker", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("Indique le nom exact du compte à sélectionner dans « Mes identifiants ».",
+                "Casualidad - Anker", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        UnlockAnkerButton.IsEnabled = false;
+        SelectAccountConnectButton.IsEnabled = false;
         try
         {
-            AnkerStatusText.Text = "Ouverture du coffre Anker et sélection du compte…";
-            bool clickConnect = AutoConnectAfterUnlockCheckBox.IsChecked == true;
+            AnkerStatusText.Text = "Sélection du compte dans Mes identifiants…";
+            bool clickConnect = AutoConnectAfterAccountSelectCheckBox.IsChecked == true;
             bool acceptCookies = AutoAcceptCookiesCheckBox.IsChecked == true;
-            string accountName = AnkerAccountNameTextBox.Text.Trim();
 
             _privacyBannerTimer.Stop();
             _startupPrivacyWatchActive = false;
             _privacyBackgroundMonitoringActive = false;
             _privacyTargetWindow = null;
 
-            await AnkerLoginAutomationService.UnlockAndConnectAsync(
-                _ankerLoginWindow, masterPassword, accountName, acceptCookies, clickConnect);
+            await AnkerLoginAutomationService.SelectAccountAndConnectAsync(
+                _ankerLoginWindow, accountName, acceptCookies, clickConnect);
 
             StartPrivacyBannerBackgroundMonitoring(
                 _ankerLoginWindow,
-                clickConnect ? "après connexion automatique du compte" : "après ouverture manuelle de la connexion");
+                clickConnect ? "après sélection du compte et clic Connexion" : "après sélection du compte");
 
             AnkerStatusText.Text = clickConnect
-                ? "Mot de passe principal envoyé et clic sur CONNEXION effectué. Vérifie que Seafight ouvre bien ton compte."
-                : "Coffre Anker déverrouillé. Clique manuellement sur CONNEXION dans Seafight.";
+                ? "Compte sélectionné et clic sur CONNEXION envoyé. Vérifie que Seafight ouvre bien ton compte."
+                : "Compte sélectionné. Clique manuellement sur CONNEXION dans Seafight.";
             AddLog(clickConnect
-                ? "Déverrouillage Anker effectué ; clic sur Connexion envoyé."
-                : "Déverrouillage Anker effectué ; validation de connexion laissée manuelle.");
+                ? $"Compte « {accountName} » sélectionné dans Mes identifiants ; clic sur Connexion envoyé sans code coffre."
+                : $"Compte « {accountName} » sélectionné dans Mes identifiants ; validation Connexion laissée manuelle.");
         }
         catch (Exception ex)
         {
-            AnkerStatusText.Text = "Auto-connexion interrompue. Vérifie que la bannière de confidentialité et le compte « " + AnkerAccountNameTextBox.Text.Trim() + " » sont dans l'état attendu, puis réessaie.";
+            AnkerStatusText.Text = "Sélection ou connexion interrompue. Vérifie que le compte « " + accountName + " » apparaît bien dans Mes identifiants, puis réessaie.";
             MessageBox.Show(ex.Message, "Casualidad - Anker",
                 MessageBoxButton.OK, MessageBoxImage.Warning);
-            AddLog("Déverrouillage Anker interrompu : " + ex.Message);
+            AddLog("Sélection du compte Anker interrompue : " + ex.Message);
         }
         finally
         {
-            Array.Clear(masterPassword, 0, masterPassword.Length);
-            UnlockAnkerButton.IsEnabled = _ankerLoginWindow is not null &&
-                                          AnkerCredentialService.HasSavedMasterPassword;
+            SelectAccountConnectButton.IsEnabled = _ankerLoginWindow is not null &&
+                                                    IsSeafightWindowIdentityValid(_ankerLoginWindow);
+        }
+    }
+
+    private static bool DeleteLegacyVaultCodeFile()
+    {
+        try
+        {
+            string legacyPath = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Casualidad",
+                "anker-master-password.dpapi");
+
+            if (!File.Exists(legacyPath))
+                return false;
+
+            File.Delete(legacyPath);
+            return true;
+        }
+        catch
+        {
+            // Removing an obsolete local file must never prevent Casualidad from starting.
+            return false;
         }
     }
 
